@@ -23,5 +23,7 @@ public enum AuditEntity {
     SYSTEM_CONFIG,
     PROJECT,
     CREDENTIAL,
-    RENEWAL
+    RENEWAL,
+    PLAN,
+    SUBSCRIPTION
 }

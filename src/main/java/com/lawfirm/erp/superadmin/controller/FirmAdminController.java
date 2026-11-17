@@ -12,6 +12,7 @@ import com.lawfirm.erp.dto.firm.response.FirmCreationResponse;
 import com.lawfirm.erp.dto.firm.response.FirmListResponse;
 import com.lawfirm.erp.firm.service.FirmAdminService;
 import com.lawfirm.erp.firm.service.FirmService;
+import com.lawfirm.erp.modules.subscription.service.SubscriptionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,6 +33,7 @@ public class FirmAdminController {
 
     private final FirmService firmService;
     private final FirmAdminService firmAdminService;
+    private final SubscriptionService subscriptionService;
     private final ResponseHandler responseHandler;
 
     @PostMapping
@@ -122,7 +124,7 @@ public class FirmAdminController {
     public ResponseEntity<ApiResponse<Void>> extendTrial(
             @PathVariable UUID firmId,
             @Valid @RequestBody ApiRequest<ExtendTrialRequest> request) {
-        firmService.extendTrial(firmId, request.getData().getAdditionalDays());
+        subscriptionService.extendTrial(firmId, request.getData().getAdditionalDays());
         return responseHandler.ok(null, "Trial extended successfully");
     }
 

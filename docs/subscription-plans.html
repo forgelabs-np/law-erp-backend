@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Tarikh — Subscription Plans</title>
+<style>
+  :root{
+    --ink:#1a2332; --muted:#5b6b7f; --accent:#0b6bcb; --accent2:#7c3aed;
+    --line:#d8e0ea; --soft:#eef2f8; --ok:#0e9f6e; --warn:#b45309; --bad:#c81e1e;
+    --gold:#a1740b; --goldbg:#fdf7e6;
+  }
+  *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{font-family:"Segoe UI",Arial,sans-serif;color:var(--ink);font-size:11px;line-height:1.55;margin:0}
+  .cover{height:250mm;display:flex;flex-direction:column;justify-content:center;page-break-after:always;border-bottom:6px solid var(--accent)}
+  .cover .kicker{color:var(--accent);font-weight:700;letter-spacing:.2em;text-transform:uppercase;font-size:13px}
+  .cover h1{font-size:40px;line-height:1.1;margin:12px 0 8px}
+  .cover h2{font-size:17px;color:var(--muted);font-weight:400;margin:0 0 30px;max-width:135mm}
+  .cover .meta{color:var(--muted);font-size:12px;line-height:1.8}
+  h1{font-size:20px;border-bottom:2px solid var(--accent);padding-bottom:6px;margin:30px 0 12px;page-break-after:avoid}
+  h2{font-size:14.5px;margin:22px 0 8px;color:#0f3a63;page-break-after:avoid}
+  h3{font-size:12px;margin:16px 0 5px;color:#12406e;page-break-after:avoid}
+  p{margin:6px 0}
+  ul,ol{margin:6px 0;padding-left:20px}
+  li{margin:3px 0}
+  table{border-collapse:collapse;width:100%;margin:10px 0;font-size:10.2px;page-break-inside:avoid}
+  th{background:var(--soft);text-align:left;padding:6px 8px;border:1px solid var(--line);font-size:10.2px}
+  td{padding:6px 8px;border:1px solid var(--line);vertical-align:top}
+  td.c,th.c{text-align:center}
+  td.r,th.r{text-align:right}
+  tbody tr:nth-child(even){background:#fafbfd}
+  .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  .note{background:#fff8e6;border-left:4px solid var(--warn);padding:8px 12px;margin:10px 0;border-radius:0 4px 4px 0;page-break-inside:avoid}
+  .okbox{background:#eafaf2;border-left:4px solid var(--ok);padding:8px 12px;margin:10px 0;border-radius:0 4px 4px 0;page-break-inside:avoid}
+  .info{background:#eef4fc;border-left:4px solid var(--accent);padding:8px 12px;margin:10px 0;border-radius:0 4px 4px 0;page-break-inside:avoid}
+  .grid{display:flex;gap:12px;page-break-inside:avoid}
+  .col{flex:1}
+  .plan{border:1px solid var(--line);border-radius:8px;padding:12px 13px;background:#fbfcfe}
+  .plan.mid{border:2px solid var(--accent);background:#f7fbff}
+  .plan h3{margin:0 0 2px;font-size:14px}
+  .plan .tagline{color:var(--muted);font-size:10px;margin-bottom:9px;min-height:26px}
+  .plan .price{font-size:21px;font-weight:700;color:#0f3a63;line-height:1.1}
+  .plan .price small{font-size:10px;font-weight:400;color:var(--muted)}
+  .plan .yr{color:var(--muted);font-size:10px;margin-top:2px;margin-bottom:9px}
+  .plan ul{padding-left:16px;margin:4px 0;font-size:10px}
+  .plan li{margin:2px 0}
+  .badge{display:inline-block;background:var(--accent);color:#fff;border-radius:3px;padding:1px 7px;font-size:8.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;vertical-align:middle}
+  .badge.gold{background:var(--gold)}
+  .badge.grey{background:#8494a8}
+  .yes{color:var(--ok);font-weight:700}
+  .no{color:#b6c0cc;font-weight:700}
+  .tag{display:inline-block;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:0 7px;font-size:9px;color:var(--muted)}
+  .fld{font-family:Consolas,"Courier New",monospace;font-size:9.4px;background:var(--soft);border-radius:3px;padding:0 4px}
+  .footer{margin-top:26px;color:var(--muted);font-size:9.5px;border-top:1px solid var(--line);padding-top:8px}
+  .big{font-size:12px}
+  @page{size:A4;margin:15mm 13mm}
+</style>
+</head>
+<body>
+
+<!-- ============================= COVER ============================= -->
+<div class="cover">
+  <div class="kicker">Tarikh · Legal Practice Platform</div>
+  <h1>Subscription Plans</h1>
+  <h2>Three plans, monthly and yearly pricing, and every feature each one includes — a single document the whole team can plan and sell from.</h2>
+  <div class="meta">
+    <p><b>Version:</b> 1.0 — for team review &nbsp;·&nbsp; <b>Date:</b> 16 November 2026</p>
+    <p><b>Currency:</b> Nepalese Rupee (NPR) &nbsp;·&nbsp; <b>Billing cycles:</b> Monthly and Yearly</p>
+    <p><b>Plans:</b> Starter &nbsp;·&nbsp; Professional &nbsp;·&nbsp; Enterprise &nbsp;·&nbsp; <span class="tag">plus a hidden LEGACY plan for internals</span></p>
+    <p><b>Status:</b> Draft for approval — prices marked "proposed" are open for sign-off.</p>
+  </div>
+</div>
+
+<!-- ============================= 1. AT A GLANCE ============================= -->
+<h1>1 · The three plans at a glance</h1>
+
+<div class="grid">
+  <div class="col plan">
+    <h3>Starter</h3>
+    <div class="tagline">For a small practice that runs on one office and a handful of staff.</div>
+    <div class="price">NPR 2,499 <small>/ month</small></div>
+    <div class="yr">or NPR 24,990 / year <span class="badge grey">2 months free</span></div>
+    <ul>
+      <li><b>5</b> staff users</li>
+      <li><b>Unlimited</b> clients</li>
+      <li><b>5 GB</b> document storage</li>
+      <li>Cases, calendar, documents</li>
+      <li>Client portal</li>
+      <li>Email &amp; WhatsApp support</li>
+    </ul>
+  </div>
+
+  <div class="col plan mid">
+    <span class="badge">Most popular</span>
+    <h3 style="margin-top:6px">Professional</h3>
+    <div class="tagline">For a growing firm that wants to stop doing things by hand.</div>
+    <div class="price">NPR 4,999 <small>/ month</small></div>
+    <div class="yr">or NPR 49,990 / year <span class="badge grey">2 months free</span></div>
+    <ul>
+      <li><b>15</b> staff users</li>
+      <li><b>Unlimited</b> clients</li>
+      <li><b>25 GB</b> document storage</li>
+      <li>Everything in Starter, plus:</li>
+      <li>Automatic court hearing sync</li>
+      <li>Invoices, reports, projects</li>
+      <li>Roles &amp; permissions, audit log</li>
+    </ul>
+  </div>
+
+  <div class="col plan">
+    <h3>Enterprise</h3>
+    <div class="tagline">For large firms, multi-office practices and group chambers.</div>
+    <div class="price">NPR 9,999 <small>/ month</small></div>
+    <div class="yr">or NPR 99,990 / year <span class="badge grey">2 months free</span></div>
+    <ul>
+      <li><b>50</b> staff users (unlimited on quote)</li>
+      <li><b>Unlimited</b> clients</li>
+      <li><b>100 GB</b> document storage</li>
+      <li>Everything in Professional, plus:</li>
+      <li>Full audit log &amp; exports</li>
+      <li>Firm branding (logo &amp; colours)</li>
+      <li>Dedicated support, 4-hour response</li>
+    </ul>
+  </div>
+</div>
+
+<div class="info">
+  <b>The one-line pitch for each:</b> Starter — <i>“Your practice, properly organised.”</i> ·
+  Professional — <i>“The court tells you the date; Tarikh puts it in the diary.”</i> ·
+  Enterprise — <i>“One system for every partner, fee-earner and office.”</i>
+</div>
+
+<!-- ============================= 2. PRICE SHEET ============================= -->
+<h1>2 · Price sheet (monthly and yearly)</h1>
+
+<p>All prices below are <b>proposed list prices in NPR</b>. They are shown <b>excluding 13% VAT</b>;
+Section 3 shows both VAT treatments so the team can make one decision and lock it.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Plan</th>
+      <th class="r">Monthly</th>
+      <th class="r">Yearly</th>
+      <th class="r">Yearly ÷ 12</th>
+      <th class="r">You save vs monthly</th>
+      <th class="c">Staff users</th>
+      <th class="c">Storage</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>Starter</b></td>
+      <td class="r num">2,499</td>
+      <td class="r num">24,990</td>
+      <td class="r num">2,082.50</td>
+      <td class="r num">4,998 (16.7%)</td>
+      <td class="c">5</td>
+      <td class="c">5 GB</td>
+    </tr>
+    <tr>
+      <td><b>Professional</b></td>
+      <td class="r num">4,999</td>
+      <td class="r num">49,990</td>
+      <td class="r num">4,165.83</td>
+      <td class="r num">9,998 (16.7%)</td>
+      <td class="c">15</td>
+      <td class="c">25 GB</td>
+    </tr>
+    <tr>
+      <td><b>Enterprise</b></td>
+      <td class="r num">9,999</td>
+      <td class="r num">99,990</td>
+      <td class="r num">8,332.50</td>
+      <td class="r num">19,998 (16.7%)</td>
+      <td class="c">50</td>
+      <td class="c">100 GB</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>What the customer actually pays, with 13% VAT added</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Plan</th>
+      <th class="r">Monthly (excl. VAT)</th>
+      <th class="r">VAT 13%</th>
+      <th class="r">Total per month</th>
+      <th class="r">Yearly (excl. VAT)</th>
+      <th class="r">Total per year</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><b>Starter</b></td><td class="r num">2,499.00</td><td class="r num">324.87</td><td class="r num"><b>2,823.87</b></td><td class="r num">24,990.00</td><td class="r num"><b>28,238.70</b></td></tr>
+    <tr><td><b>Professional</b></td><td class="r num">4,999.00</td><td class="r num">649.87</td><td class="r num"><b>5,648.87</b></td><td class="r num">49,990.00</td><td class="r num"><b>56,488.70</b></td></tr>
+    <tr><td><b>Enterprise</b></td><td class="r num">9,999.00</td><td class="r num">1,299.87</td><td class="r num"><b>11,298.87</b></td><td class="r num">99,990.00</td><td class="r num"><b>112,988.70</b></td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <b>Per-seat reality check.</b> Starter works out to <b>NPR 500 per user / month</b>, Professional to <b>333</b>,
+  Enterprise to <b>200</b>. For comparison, WakilFlow charges about NPR 2,200 for a single user and NPR 800/user on
+  its top plan. We are positioned clearly below the market — that is a deliberate land-grab, but it only stays
+  profitable if Starter support is <b>self-serve plus email/WhatsApp on a 48-hour response</b>. One support hour a
+  month can eat a Starter subscription.
+</div>
+
+<!-- ============================= 3. VAT ============================= -->
+<h1>3 · VAT: the one decision to lock</h1>
+
+<p>Nepal VAT is <b>13%</b>. There are only two honest ways to present a price, and they are not the same thing —
+one of them quietly costs you ~11.5% of revenue.</p>
+
+<h2>Option A — Prices exclude VAT (recommended)</h2>
+<p>The list price is your revenue. VAT is added on top and shown as a separate line on the invoice.</p>
+<table>
+  <thead><tr><th>Plan</th><th class="r">You collect</th><th class="r">VAT you remit</th><th class="r">Customer pays</th></tr></thead>
+  <tbody>
+    <tr><td>Starter / month</td><td class="r num">2,499</td><td class="r num">324.87</td><td class="r num">2,823.87</td></tr>
+    <tr><td>Professional / month</td><td class="r num">4,999</td><td class="r num">649.87</td><td class="r num">5,648.87</td></tr>
+    <tr><td>Enterprise / month</td><td class="r num">9,999</td><td class="r num">1,299.87</td><td class="r num">11,298.87</td></tr>
+  </tbody>
+</table>
+<div class="okbox">
+  <b>Why this is better:</b> your headline price stays clean and comparable, the full list price becomes revenue,
+  and the invoice is a proper VAT invoice a firm can claim against. Every B2B software vendor in Nepal bills this way.
+  It is also the only option that lets you raise prices later without a VAT argument.
+</div>
+
+<h2>Option B — Prices include VAT (all-in, no surprises)</h2>
+<p>The list price is what the customer pays; VAT comes out of it. The advertised number never changes at checkout.</p>
+<table>
+  <thead><tr><th>Plan</th><th class="r">Customer pays</th><th class="r">Your net revenue</th><th class="r">VAT remitted</th><th class="r">Revenue lost vs Option A</th></tr></thead>
+  <tbody>
+    <tr><td>Starter / month</td><td class="r num">2,499</td><td class="r num">2,211.50</td><td class="r num">287.50</td><td class="r num">287.50</td></tr>
+    <tr><td>Professional / month</td><td class="r num">4,999</td><td class="r num">4,423.89</td><td class="r num">575.11</td><td class="r num">575.11</td></tr>
+    <tr><td>Enterprise / month</td><td class="r num">9,999</td><td class="r num">8,848.67</td><td class="r num">1,150.33</td><td class="r num">1,150.33</td></tr>
+  </tbody>
+</table>
+<div class="note">
+  <b>The trap:</b> if you keep the same numbers but make them VAT-inclusive, you lose 11.5% of revenue on every
+  subscription. To keep the same revenue you would have to show <b>2,824 / 5,649 / 11,299</b> as the headline —
+  which damages the "clean round number" you were trying to protect.
+</div>
+
+<h2>Recommendation</h2>
+<p><b>Go with Option A (VAT-exclusive), and always display it as:</b>
+<span class="fld">NPR 2,499 / month &nbsp;+ 13% VAT</span></p>
+<p>Keep one small line of copy on the pricing page and in every quotation so nobody is surprised:
+<i>“Prices are in NPR and exclude 13% VAT. VAT is charged at invoice.”</i>
+Both options remain a <b>data change, not a code change</b> — the plan record stores the price and whether it is
+VAT-inclusive, so the team can flip the setting without a release.</p>
+
+<!-- ============================= 4. FEATURES ============================= -->
+<h1>4 · Exactly what is included in each plan</h1>
+
+<p>Every plan is the same product with a different set of modules switched on. Nothing is downgraded or
+"lite" — a feature is either fully there or not there at all.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:27%">Capability</th>
+      <th class="c" style="width:11%">Starter</th>
+      <th class="c" style="width:13%">Professional</th>
+      <th class="c" style="width:11%">Enterprise</th>
+      <th style="width:38%">What it means in practice</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><b>Case &amp; matter management</b></td><td class="c yes">Included</td><td class="c yes">Included</td><td class="c yes">Included</td><td>The core: matters, court cases, parties, hearing history, case status.</td></tr>
+    <tr><td><b>Client records</b></td><td class="c yes">Unlimited</td><td class="c yes">Unlimited</td><td class="c yes">Unlimited</td><td>Never a limit and never a per-client charge. Client portal seats are free on every plan.</td></tr>
+    <tr><td><b>Court calendar / cause list</b></td><td class="c yes">Included</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Hearing dates, cause lists, per-advocate diary view.</td></tr>
+    <tr><td><b>Document management</b></td><td class="c yes">5 GB</td><td class="c yes">25 GB</td><td class="c yes">100 GB</td><td>Upload, tag and link documents to a matter. Storage is the ceiling, not the file count.</td></tr>
+    <tr><td><b>Dashboard &amp; notifications</b></td><td class="c yes">Included</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Today's hearings, deadlines, activity. In-app and email alerts.</td></tr>
+    <tr><td><b>Client portal</b></td><td class="c yes">Included</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Clients can log in and follow their own case.</td></tr>
+    <tr><td><b>Staff users</b></td><td class="c yes">5</td><td class="c yes">15</td><td class="c yes">50</td><td>Everyone who logs in to work: partners, associates, paralegals, admin.</td></tr>
+    <tr><td><b>Invoicing &amp; billing</b></td><td class="c no">—</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Invoices to your clients, fees, payments, ageing. <i>This is the biggest upgrade trigger.</i></td></tr>
+    <tr><td><b>Reports &amp; analytics</b></td><td class="c no">—</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Case load, revenue, productivity, court-wise and advocate-wise breakdowns.</td></tr>
+    <tr><td><b>Project management</b></td><td class="c no">—</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Group work into projects, assign tasks and deadlines to staff.</td></tr>
+    <tr><td><b>Automatic court hearing sync</b></td><td class="c no">—</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Tarikh reads the published court cause lists and files hearing dates into the right case automatically. <i>The single strongest reason to move up a plan.</i></td></tr>
+    <tr><td><b>Staff roles &amp; permissions</b></td><td class="c no">Fixed roles</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Create your own roles and decide exactly what each person can see and do.</td></tr>
+    <tr><td><b>Audit log</b></td><td class="c no">—</td><td class="c yes">View</td><td class="c yes">Full</td><td>Who changed what, and when. Professional can view; Enterprise gets the full record plus exports.</td></tr>
+    <tr><td><b>Firm branding</b></td><td class="c no">—</td><td class="c yes">Included</td><td class="c yes">Included</td><td>Your logo and brand colours on the portal and every generated document.</td></tr>
+    <tr><td><b>Data export (Excel / CSV)</b></td><td class="c yes">Included</td><td class="c yes">Included</td><td class="c yes">Included</td><td>On every plan, deliberately. Your data is always yours — this builds trust and costs us nothing.</td></tr>
+    <tr><td><b>Onboarding &amp; data migration</b></td><td class="c no">Self-serve</td><td class="c no">Optional add-on</td><td class="c yes">Included</td><td>We import your existing case list and set the firm up. Enterprise only, by default.</td></tr>
+    <tr><td><b>API access</b></td><td class="c no">—</td><td class="c no">—</td><td class="c no">Roadmap</td><td>Reserved for Enterprise in a later phase — shown here so the team can answer the question.</td></tr>
+    <tr><td><b>Custom domain</b></td><td class="c no">—</td><td class="c no">—</td><td class="c no">Roadmap</td><td>e.g. <span class="fld">portal.yourfirm.com.np</span> instead of a shared address.</td></tr>
+  </tbody>
+</table>
+
+<h2>Why the split sits where it does</h2>
+<ul>
+  <li><b>Cases, clients, calendar and documents are in every plan.</b> Without them there is no product to trial.
+      Never gate the thing that makes Tarikh worth opening.</li>
+  <li><b>Invoicing is the main feature gate.</b> A firm that can issue invoices properly inside Tarikh stops
+      needing Excel and stops questioning the price — which is exactly the moment upgrading feels obvious.</li>
+  <li><b>Court hearing sync is the second gate, and our real moat.</b> Nothing else in the Nepali market does this
+      well. It is also the most demo-able thing we have: show five manual hearing dates appearing by themselves.</li>
+  <li><b>Seats and storage are natural, non-resentful limits.</b> Nobody feels cheated when a firm of eight people
+      needs the plan built for fifteen.</li>
+  <li><b>No limit on matters (cases).</b> We are deliberately not capping case counts. Blocking a lawyer from opening
+      a new case is the fastest way to make an entire firm hate the product forever.</li>
+</ul>
+
+<!-- ============================= 5. LIMITS ============================= -->
+<h1>5 · The limits, and what happens when you hit one</h1>
+
+<table>
+  <thead><tr><th style="width:18%">Limit</th><th style="width:20%">Counts as</th><th style="width:30%">What happens at the limit</th><th>What never happens</th></tr></thead>
+  <tbody>
+    <tr><td><b>Staff users</b></td><td>Any login that works on firm data, including the firm admin. Clients do not count.</td><td>Adding an extra person is blocked with a clear message and a one-click route to upgrade or buy a seat.</td><td>We never silently deactivate an existing user.</td></tr>
+    <tr><td><b>Storage</b></td><td>Total documents uploaded by the firm.</td><td>New uploads are blocked; existing files stay readable and downloadable forever.</td><td>We never delete or "archive away" a client's documents.</td></tr>
+    <tr><td><b>Clients</b></td><td>—</td><td>No limit on any plan.</td><td>—</td></tr>
+    <tr><td><b>Cases / matters</b></td><td>—</td><td>No limit on any plan.</td><td>—</td></tr>
+    <tr><td><b>Modules</b></td><td>The plan's included modules.</td><td>The menu entry is not shown, and a direct API call returns a clear "not in your plan — upgrade" error.</td><td>Data already created is never hidden or deleted on downgrade.</td></tr>
+  </tbody>
+</table>
+
+<div class="okbox">
+  <b>Downgrades are safe by design.</b> If a firm drops from Professional to Starter while holding 9 users and 18 GB,
+  the change is <b>held, not applied</b>: they see exactly what exceeds the new plan and choose what to remove.
+  Nothing is auto-deleted, ever. This single rule prevents the worst kind of support ticket and the worst kind of review.
+</div>
+
+<!-- ============================= 6. ADD-ONS ============================= -->
+<h1>6 · Add-ons and one-off services</h1>
+
+<table>
+  <thead><tr><th style="width:34%">Item</th><th class="r" style="width:18%">Price</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><b>Extra staff seat</b></td><td class="r num">NPR 299 / month</td><td>Available on every plan. Billed with the subscription, prorated to the next cycle.</td></tr>
+    <tr><td><b>Extra storage — 50 GB</b></td><td class="r num">NPR 399 / month</td><td>Stacks: two blocks = 100 GB. Cheaper than moving a whole firm up a plan for storage alone.</td></tr>
+    <tr><td><b>Onboarding &amp; data migration</b></td><td class="r num">NPR 5,000 one-off</td><td>Import of existing cases, clients and documents. Free on Enterprise.</td></tr>
+    <tr><td><b>Additional training session</b></td><td class="r num">NPR 3,000 / session</td><td>Up to 2 hours, on-site or online, for the firm's staff.</td></tr>
+    <tr><td><b>Enterprise custom work</b></td><td class="r num">Quoted</td><td>Custom reports, integrations, custom domain, dedicated environment.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================= 7. SUPPORT ============================= -->
+<h1>7 · Support included with each plan</h1>
+
+<table>
+  <thead><tr><th style="width:22%">Plan</th><th style="width:26%">Channels</th><th class="c" style="width:18%">First response</th><th class="c" style="width:16%">Hours</th><th>Included</th></tr></thead>
+  <tbody>
+    <tr><td><b>Starter</b></td><td>Email, WhatsApp</td><td class="c">48 working hours</td><td class="c">Sun–Fri, 10–5</td><td>Self-serve help centre, onboarding guides</td></tr>
+    <tr><td><b>Professional</b></td><td>Email, WhatsApp, phone</td><td class="c">24 working hours</td><td class="c">Sun–Fri, 9–6</td><td>Above, plus guided setup call</td></tr>
+    <tr><td><b>Enterprise</b></td><td>Dedicated contact, phone</td><td class="c">4 working hours</td><td class="c">Sun–Sat, 8–8</td><td>Above, plus onboarding, migration and quarterly review</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <b>This table is what makes the price work.</b> At NPR 1,999–2,499 a month, Starter cannot absorb telephone support.
+  If the team wants to offer phone support on Starter as well, the price has to move up — decide this together with
+  Section 3, not later.
+</div>
+
+<!-- ============================= 8. OFFERS ============================= -->
+<h1>8 · Launch offer, coupons and holiday offers</h1>
+
+<h2>Launch offer — “Founding 50”</h2>
+<p>The first <b>50 firms</b> get Starter at <b>NPR 1,999 / month</b> (or <b>19,990 / year</b>) for their
+<b>first 12 months</b>. After that they move to the standard 2,499 / 24,990.</p>
+<ul>
+  <li>Keeps the price you wanted to open with, without permanently setting 1,999 as the list price.</li>
+  <li>Creates one honest sentence of urgency: <i>“Founding pricing for the first 50 firms.”</i></li>
+  <li>Because it is a <b>discount record</b>, not an edited price, you can end it, extend it, or repeat it next year
+      without ever rewriting what anyone was charged.</li>
+</ul>
+
+<h2>Coupons</h2>
+<p>Any code we create, redeemed by a firm when they subscribe. Every part of it is configurable by the team:</p>
+<table>
+  <thead><tr><th style="width:26%">Setting</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><b>Code</b></td><td>e.g. <span class="fld">DASHAIN26</span>, <span class="fld">PARTNER10</span></td></tr>
+    <tr><td><b>Type</b></td><td>Percentage off, or a flat NPR amount off.</td></tr>
+    <tr><td><b>Value</b></td><td>e.g. 20% or NPR 500.</td></tr>
+    <tr><td><b>Applies to</b></td><td>One specific plan, or all plans.</td></tr>
+    <tr><td><b>Valid from / to</b></td><td>Exact dates, so a Dashain or Tihar offer starts and ends by itself.</td></tr>
+    <tr><td><b>Usage caps</b></td><td>Total redemptions across all firms, and how many times one firm may use it.</td></tr>
+    <tr><td><b>Status</b></td><td>Active or switched off, instantly.</td></tr>
+  </tbody>
+</table>
+
+<h2>Holiday offers — how they will actually work</h2>
+<ul>
+  <li>An offer is a coupon with a <b>date window</b>. Nothing special is built for Dashain, Tihar or New Year —
+      you create the code, set the dates, and it turns itself on and off.</li>
+  <li>Example: <span class="fld">DASHAIN26</span> → 20% off, all plans, 1 Sep – 15 Nov 2026, first 100 firms.</li>
+  <li>The discount is <b>fixed at the moment of subscribing</b> and written onto that firm's subscription,
+      so a later change to the coupon can never alter what someone already agreed to pay.</li>
+  <li>Coupons do not stack: one code per subscription, and the team decides case by case whether a negotiated
+      price override may sit on top.</li>
+</ul>
+
+<h2>Negotiated prices</h2>
+<p>Any firm can be put on a custom price without creating a new plan. The subscription stores an
+<b>override amount</b> and a note explaining it, both visible to the Super Admin. This is how you handle a
+large firm, a referral, or a bar association deal without polluting the public price list.</p>
+
+<!-- ============================= 9. DYNAMIC ============================= -->
+<h1>9 · Everything above is editable — no release required</h1>
+
+<p>The single most important design decision in this document: <b>plans and offers are data, not code</b>.
+The team changes them from the Super Admin screen, and the change is live immediately.</p>
+
+<table>
+  <thead><tr><th style="width:34%">What can be changed</th><th>How</th></tr></thead>
+  <tbody>
+    <tr><td><b>Price</b> (monthly and yearly)</td><td>Edit the number on the plan.</td></tr>
+    <tr><td><b>Staff seat limit</b></td><td>Edit the number on the plan.</td></tr>
+    <tr><td><b>Storage limit</b></td><td>Edit the number on the plan.</td></tr>
+    <tr><td><b>Which modules are included</b></td><td>Tick or untick any module on the plan.</td></tr>
+    <tr><td><b>Wording</b></td><td>Plan name, tagline, description, "Most popular" badge, display order.</td></tr>
+    <tr><td><b>Visibility</b></td><td>Show or hide a plan from the public pricing page; deactivate a plan without deleting it.</td></tr>
+    <tr><td><b>Trial length</b></td><td>Days of free trial offered with that plan.</td></tr>
+    <tr><td><b>Offers and coupons</b></td><td>Create, schedule by date, cap, and switch off.</td></tr>
+    <tr><td><b>A single firm's deal</b></td><td>Plan, price override, seat override, storage override, note.</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <b>The one guardrail.</b> Adding something to a plan can be applied to existing firms safely. Taking something
+  <i>away</i> from a plan is never automatic — the Super Admin must review a preview ("12 firms use this module")
+  and confirm. Otherwise a careless edit could switch off invoicing for every customer at once.
+</div>
+
+<!-- ============================= 10. RULES ============================= -->
+<h1>10 · The rules customers will ask about</h1>
+
+<table>
+  <thead><tr><th style="width:22%">Situation</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td><b>Free trial</b></td><td>14 days on Professional — everything on, no card required. At the end the firm picks a plan; data is kept while the account is dormant.</td></tr>
+    <tr><td><b>Upgrade</b></td><td>Immediate. New modules and limits switch on at once; the price difference is adjusted on the next invoice.</td></tr>
+    <tr><td><b>Downgrade</b></td><td>Takes effect at the end of the paid period. Held with a clear list if current usage exceeds the smaller plan.</td></tr>
+    <tr><td><b>Monthly → Yearly</b></td><td>Any time; the remaining monthly value is credited against the annual invoice.</td></tr>
+    <tr><td><b>Payment method</b></td><td>We issue an invoice; the firm pays by bank transfer and the Super Admin records the payment and the new period.</td></tr>
+    <tr><td><b>Payment late</b></td><td>Reminder, then a short grace period with the account fully working, then read-only, then suspended. Nothing is deleted at any stage.</td></tr>
+    <tr><td><b>Cancel</b></td><td>Stays active until the end of the paid period, then becomes read-only. Data is retained and can be exported at any time.</td></tr>
+    <tr><td><b>Refund</b></td><td>Handled case by case by the team; the system records it against the subscription.</td></tr>
+    <tr><td><b>Annual price later changes</b></td><td>Existing annual subscriptions finish their term at the price they agreed; the new price applies at renewal.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================= 11. DECISIONS ============================= -->
+<h1>11 · Decisions needed from the team</h1>
+
+<table>
+  <thead><tr><th style="width:5%" class="c">#</th><th style="width:34%">Decision</th><th style="width:33%">Recommendation</th><th>Owner</th></tr></thead>
+  <tbody>
+    <tr><td class="c">1</td><td>VAT inclusive or exclusive?</td><td><b>Exclusive</b> — list price + 13% VAT at invoice</td><td>Finance</td></tr>
+    <tr><td class="c">2</td><td>Starter list price — 1,999 or 2,499?</td><td><b>2,499 list</b>, 1,999 as the Founding 50 offer</td><td>Founders</td></tr>
+    <tr><td class="c">3</td><td>Professional 4,999 and Enterprise 9,999?</td><td>Yes, as proposed</td><td>Founders</td></tr>
+    <tr><td class="c">4</td><td>Yearly = 10 months (2 free)?</td><td>Yes, 16.7% saving</td><td>Founders</td></tr>
+    <tr><td class="c">5</td><td>Invoicing gated to Professional?</td><td>Yes — strongest upgrade trigger</td><td>Product</td></tr>
+    <tr><td class="c">6</td><td>Court hearing sync gated to Professional?</td><td>Yes — our real differentiator</td><td>Product</td></tr>
+    <tr><td class="c">7</td><td>Trial length</td><td>14 days on Professional</td><td>Product</td></tr>
+    <tr><td class="c">8</td><td>Phone support on Starter?</td><td>No, unless the price rises</td><td>Operations</td></tr>
+    <tr><td class="c">9</td><td>Add-on prices (299 seat / 399 storage / 5,000 migration)</td><td>As proposed</td><td>Founders</td></tr>
+    <tr><td class="c">10</td><td>Launch date for the public pricing page</td><td>After the enforcement phase is complete</td><td>Founders</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================= 12. NEXT ============================= -->
+<h1>12 · What has to be built before we can sell this</h1>
+
+<ol>
+  <li><b>Plan catalogue</b> — the plan records, the module list on each plan, and the Super Admin screens to edit them.
+      <span class="tag">Smallest first step</span></li>
+  <li><b>Assigning a plan to a firm</b> — one action that switches on the right modules, sets the storage limit,
+      and gives the firm's administrator the right permissions from day one.</li>
+  <li><b>Enforcement</b> — make every module actually check the plan, and add the seat and storage limits.
+      Some modules currently do not check anything, so this is the step that makes the price real.</li>
+  <li><b>Lifecycle</b> — trial end, renewal, grace period, expiry reminders.</li>
+  <li><b>Coupons and holiday offers</b> — the code, the dates, the caps.</li>
+  <li><b>Invoicing the firms themselves</b> — for now, an invoice issued from the Super Admin and payment recorded by hand.
+      A payment gateway is a separate decision for later.</li>
+</ol>
+
+<div class="okbox">
+  <b>One rule to carry into the build:</b> the plan is applied to a firm <b>once</b>, at the moment it is assigned —
+  it is not re-checked on every click. That keeps the system fast, keeps one single source of truth for what a firm
+  has access to, and means changing a plan never becomes a performance problem.
+</div>
+
+<div class="footer">
+  Tarikh — Subscription Plans · v1.0 · 16 November 2026 · Internal document for team review.
+  Prices are proposals in NPR and exclude 13% VAT unless stated. All figures are editable from the Super Admin panel.
+</div>
+
+</body>
+</html>

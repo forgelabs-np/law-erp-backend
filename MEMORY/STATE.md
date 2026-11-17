@@ -1,6 +1,27 @@
 # Project State
 
 ## Current Focus
+**2026-11-17 — trials shipped on a new `firm_subscriptions` table; 716 tests green. Uncommitted on `devG`.**
+Trial length is **per firm** (7/15/30/60 or anything else), chosen when the trial starts: the product owner
+overrode the review's "platform-wide trial" idea, so `plans.trial_days` was **removed** and the trial now
+lives in `firm_subscriptions` (plan + price/currency **snapshot**, `status` TRIAL/ACTIVE/EXPIRED/CANCELLED,
+`trial_days`, `trial_ends_at`). `POST /api/v1/super-admin/firms/{firmId}/trial` materialises the plan's
+modules and storage quota (null → 0 = unlimited, never the 5 GiB default) and sets the legacy `Firm` trial
+fields that the 9am `TrialExpiryScheduler` reads; `firm.trialExpiresAt` = trial end + `TRIAL_GRACE_DAYS`, so
+suspension happens after grace with no scheduler change. `POST /{firmId}/subscription/convert` swaps to a
+paid plan (monthly/yearly period) and re-syncs modules and quota. New config keys: `TRIAL_PLAN_CODE`,
+`TRIAL_MIN_DAYS`, `TRIAL_MAX_DAYS`, `TRIAL_GRACE_DAYS`. Migration `V2026_11_17` also drops the `audit_logs`
+CHECK constraints for the two new audit actions — **it has not been run on the dev PostgreSQL yet**.
+`DEFAULT_LOGIN_URL` is profile-aware (prod `https://crm.tarikh.tech/auth/login`, dev
+`http://localhost:5173/auth/login`, gated on `productionFlag().orElse(app.production)`, seeded from the
+same accessor). Frontend handoff written: **`docs/guide/Plans/Pricing.md`** (endpoints, envelopes, plan
+CRUD validation, module picker, trial start/read/extend/convert, grace trap, known gaps). Suite: **718
+green**.
+**Next and blocking a usable trial:** `cloneSystemRolesForFirm` still writes no permissions, so a trial
+enables modules but every `require()`-gated action 403s until role permissions exist. Full detail in
+`memory/2026-11-17.md`.
+
+## Previous Focus (2026-10-08) — query performance
 **2026-10-08 — Hibernate query-performance pass (Tier 1-3); 671 tests green.**
 Audited all 48 repositories + associations: only 4 used `JOIN FETCH`, none `@EntityGraph`. Fixed:
 `default_batch_fetch_size: 100` (Tier 1); six fetch fixes — `@EntityGraph` on `findAllWithRoleAndFirmPaged`
@@ -231,7 +252,10 @@ E2E suite, the auth/config fixes, the migration drift guard and the repo-wide co
 **2026-10-06 the auth/RBAC hardening pass** (MFA-secret encryption, `EncryptedStringConverter`, the
 `V2026_10_06` migration, config-driven access-token expiry); **2026-10-07** the D6/D7 fixes, the
 `MFA_DEV_BYPASS` config key, the D6/D7 probes and the test-profile MFA-bypass flag; **2026-10-08**
-the firm brand/logo completion (659 tests green). **Nothing since 2026-09-23 has been committed.**
+the firm brand/logo completion (659 tests green). **2026-11-16** the plans catalogue
+(`modules/subscription/**`, `V2026_11_16__create_plans.sql`, `PlanConstants`, the new audit enum values,
+`DataInitializer.seedDefaultPlans`, the `SecurityConfig` public path, 9 unit + 14 E2E tests, and the three
+plan docs) — **that batch is uncommitted on `devG`**; everything through 2026-10-08 is now committed.
 **Build command on this machine:** plain `./mvnw -o test` — `JAVA_HOME` is already set correctly
 (`C:\Users\Dev\.jdks\ms-21.0.12`) and works. (The old instruction here pointed at
 `$HOME/.jdks/corretto-21.0.11`, which does not exist on this machine — corrected 2026-09-28.)
@@ -321,6 +345,12 @@ verified. **Remaining (environment):** confirm the logo upload round-trips throu
 document upload did — Docker was down on 2026-10-08. 
 
 ## Deep History Index
+- `memory/2026-11-17.md` — design review of the plans module: why "template, not runtime calculator"
+  survives scrutiny; the firm-born-with-zero-permissions root cause (and why plan application must not
+  be where it is fixed); the storage `null`-vs-`0` trap across three knobs; the module-delete FK hole;
+  `trial_days` as a third trial source; VAT/FX gaps; recommended build order
+- `memory/2026-11-16.md` — the plans catalogue build (reconstructed): template semantics, immutable
+  `code`, `null`-vs-`[]` moduleIds, seed attaches prices but no modules
 - `memory/2026-10-08.md` — finishing the firm brand/logo build: the real compile breaks (missing constants, `ObjectProvider` misuse, `put()` arity, an unbindable `@RequestPart` DTO), `logoAllowed` default flipped off, the four logo-storage bugs (hardcoded `logo.png`, attachment disposition, query-string delete key, post-mutation "old" audit values), why logo validation moved to `BusinessRuleException`, and the `isPersonalColor` contract (present true when set, omitted when not)
 - `memory/2026-10-07.md` — D6 login-message ordering (why the password is proved before any state is named, and why `AuthenticationManager` was dropped), D7 client rotation, `MFA_DEV_BYPASS` as a system-config key, the live-Postgres schema check that caught the unrun `mfa_secret` migration, the real-PostgreSQL E2E run, and the live MinIO upload + presigned round-trip; the QA-harness raw-password gotcha
 - `memory/2026-10-06.md` — **reconstructed** unlogged hardening pass: MFA-secret encryption at rest + its migration, dev-MFA-bypass flag, access-token expiry from config, atomic refresh rotation, MFA-attempt throttling, password policy on change/reset, `handleBadCredentials` surfacing messages, and the two collateral breaks (red suite, unrun migration) that 2026-10-07 repaired

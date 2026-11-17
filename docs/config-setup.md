@@ -299,7 +299,7 @@ Map<String, String> allGlobal = systemConfigService.getAllGlobal();
 boolean prodMode = systemConfigService.productionFlag().orElse(false);
 int maxLoginAttempts = systemConfigService.loginMaxAttempts();  // default 5
 int trialDays = systemConfigService.trialDefaultDays();         // default 14
-String loginUrl = systemConfigService.loginUrl();               // default https://app.nepalcrm.com/login
+String loginUrl = systemConfigService.loginUrl();               // prod: https://crm.tarikh.tech/auth/login, dev: http://localhost:5173/auth/login
 ```
 
 ### FirmConfigService (FIRM + GLOBAL merge)

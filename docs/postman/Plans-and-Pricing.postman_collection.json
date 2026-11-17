@@ -1,0 +1,680 @@
+{
+  "info": {
+    "name": "Plans & Pricing — Subscription Catalogue",
+    "description": "Plans and pricing module (Starter / Professional / Enterprise).\n\nWhat this collection proves:\n• the public catalogue opens without a token\n• only SUPER_ADMIN can create or edit plans\n• modules are attached LATER through PUT (no hardcoded module list)\n• a price edit never wipes a plan's module set\n• duplicates, unknown module ids and bad bodies are rejected with the right status\n• deactivating or hiding a plan removes it from the public catalogue\n\nRun folders top to bottom: variables (saToken, planId, module ids) are captured by the test scripts.\n\nBase URL defaults to http://localhost:6969 — change the baseUrl variable if you run elsewhere.\n\nSuper Admin login may return status MFA_REQUIRED. Complete MFA, then paste the access token into the saToken variable.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{saToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:6969" },
+    { "key": "saUsername", "value": "" },
+    { "key": "saPassword", "value": "" },
+    { "key": "saToken", "value": "" },
+    { "key": "planId", "value": "" },
+    { "key": "planCode", "value": "" },
+    { "key": "caseModuleId", "value": "" },
+    { "key": "billingModuleId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "0. Auth",
+      "item": [
+        {
+          "name": "Super Admin Login",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"username\": \"{{saUsername}}\",\n    \"password\": \"{{saPassword}}\"\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('login responded', () => pm.response.to.be.ok);",
+                  "const token = body.data && body.data.accessToken;",
+                  "if (token) {",
+                  "  pm.collectionVariables.set('saToken', token);",
+                  "  pm.test('access token captured into saToken', () => pm.expect(token.length).to.be.above(20));",
+                  "} else {",
+                  "  console.warn('No accessToken in response. status=' + (body.data && body.data.status) + ' — finish MFA and paste the token into saToken.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List modules (capture ids to attach later)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/admin/modules", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "modules"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('modules returned', () => pm.response.to.be.ok);",
+                  "const modules = pm.response.json().data || [];",
+                  "const caseMgmt = modules.find(m => m.code === 'CASE_MANAGEMENT');",
+                  "const billing = modules.find(m => m.code === 'BILLING');",
+                  "if (caseMgmt) pm.collectionVariables.set('caseModuleId', caseMgmt.id);",
+                  "if (billing) pm.collectionVariables.set('billingModuleId', billing.id);",
+                  "pm.test('CASE_MANAGEMENT and BILLING ids captured', () => {",
+                  "  pm.expect(caseMgmt, 'CASE_MANAGEMENT module').to.exist;",
+                  "  pm.expect(billing, 'BILLING module').to.exist;",
+                  "});",
+                  "console.log('caseModuleId=' + pm.collectionVariables.get('caseModuleId'));",
+                  "console.log('billingModuleId=' + pm.collectionVariables.get('billingModuleId'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Public catalogue (no token)",
+      "auth": { "type": "noauth" },
+      "item": [
+        {
+          "name": "List public plans — no auth required",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 without a token', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('success envelope', () => pm.expect(body.success).to.be.true);",
+                  "const plans = body.data;",
+                  "pm.test('data is an array', () => pm.expect(plans).to.be.an('array'));",
+                  "pm.test('three seeded plans are published', () => pm.expect(plans.length).to.be.at.least(3));",
+                  "pm.test('every plan is active AND public', () => {",
+                  "  plans.forEach(p => {",
+                  "    pm.expect(p.isActive, p.code + ' isActive').to.be.true;",
+                  "    pm.expect(p.isPublic, p.code + ' isPublic').to.be.true;",
+                  "  });",
+                  "});",
+                  "pm.test('every plan carries a modules array', () => {",
+                  "  plans.forEach(p => pm.expect(p.modules, p.code + ' modules').to.be.an('array'));",
+                  "});",
+                  "const starter = plans.find(p => p.code === 'STARTER');",
+                  "pm.test('STARTER is seeded and priced', () => {",
+                  "  pm.expect(starter).to.exist;",
+                  "  pm.expect(starter.monthlyPrice).to.eql(2499.00);",
+                  "  pm.expect(starter.maxUsers).to.eql(5);",
+                  "});",
+                  "pm.test('STARTER ships with no modules (assign via API)', () => pm.expect(starter.modules.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Create (Super Admin)",
+      "item": [
+        {
+          "name": "Create plan — bare, no modules",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"PM_TEST_{{$timestamp}}\",\n    \"name\": \"Postman Test Plan\",\n    \"tagline\": \"Created from the Postman collection\",\n    \"monthlyPrice\": 1499.00,\n    \"yearlyPrice\": 14990.00,\n    \"currency\": \"NPR\",\n    \"vatIncluded\": false,\n    \"maxUsers\": 3,\n    \"maxStorageBytes\": 1073741824,\n    \"trialDays\": 7,\n    \"sortOrder\": 99,\n    \"isPublic\": true\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 created', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.collectionVariables.set('planId', plan.id);",
+                  "pm.collectionVariables.set('planCode', plan.code);",
+                  "pm.test('plan is active', () => pm.expect(plan.isActive).to.be.true);",
+                  "pm.test('no modules were attached', () => pm.expect(plan.modules.length).to.eql(0));",
+                  "pm.test('currency defaults to NPR', () => pm.expect(plan.currency).to.eql('NPR'));",
+                  "console.log('planId=' + plan.id + ' code=' + plan.code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create plan — with modules attached",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"PM_MODULES_{{$timestamp}}\",\n    \"name\": \"Postman Modules Plan\",\n    \"monthlyPrice\": 2999.00,\n    \"maxUsers\": 8,\n    \"moduleIds\": [\"{{caseModuleId}}\", \"{{billingModuleId}}\"]\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 created', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('both modules attached', () => pm.expect(plan.modules.length).to.eql(2));",
+                  "const codes = plan.modules.map(m => m.moduleCode).sort();",
+                  "pm.test('module codes are returned', () => pm.expect(codes).to.eql(['BILLING', 'CASE_MANAGEMENT']));",
+                  "pm.test('monthly price as sent', () => pm.expect(plan.monthlyPrice).to.eql(2999.00));",
+                  "pm.test('trial days default to 14', () => pm.expect(plan.trialDays).to.eql(14));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject: duplicate code (409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"STARTER\",\n    \"name\": \"Another Starter\",\n    \"monthlyPrice\": 999.00\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 conflict', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('success is false', () => pm.expect(body.success).to.be.false);",
+                  "pm.test('message names the code', () => pm.expect(body.message).to.include('STARTER'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject: unknown module id (404)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"PM_BADMODULE_{{$timestamp}}\",\n    \"name\": \"Bad module\",\n    \"monthlyPrice\": 100.00,\n    \"moduleIds\": [\"00000000-0000-0000-0000-000000000000\"]\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 not found', () => pm.response.to.have.status(404));",
+                  "pm.test('plan was not created', () => pm.expect(pm.response.json().success).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject: negative price (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"PM_NEGATIVE_{{$timestamp}}\",\n    \"name\": \"Negative\",\n    \"monthlyPrice\": -1.00\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('400 bad request', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject: invalid code + zero seats (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"9_STARTS_WITH_DIGIT\",\n    \"name\": \"Bad code\",\n    \"monthlyPrice\": 100.00,\n    \"maxUsers\": 0\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('400 bad request', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Read",
+      "item": [
+        {
+          "name": "List all plans (includes inactive and private)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plans = pm.response.json().data;",
+                  "pm.test('seeded plans present', () => pm.expect(plans.length).to.be.at.least(3));",
+                  "pm.test('ordered by sortOrder then price', () => {",
+                  "  for (let i = 1; i < plans.length; i++) {",
+                  "    pm.expect(plans[i].sortOrder).to.be.at.least(plans[i - 1].sortOrder);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get plan by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('same plan as captured', () => pm.expect(plan.id).to.eql(pm.collectionVariables.get('planId')));",
+                  "pm.test('audit timestamps present', () => pm.expect(plan.createdAt).to.exist);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get missing plan (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/00000000-0000-0000-0000-000000000000", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "00000000-0000-0000-0000-000000000000"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Update (PUT is a full replace)",
+      "item": [
+        {
+          "name": "Attach modules to the captured plan",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"name\": \"Postman Test Plan\",\n    \"tagline\": \"Modules attached later\",\n    \"monthlyPrice\": 1499.00,\n    \"yearlyPrice\": 14990.00,\n    \"maxUsers\": 3,\n    \"maxStorageBytes\": 1073741824,\n    \"moduleIds\": [\"{{caseModuleId}}\", \"{{billingModuleId}}\"]\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('two modules attached', () => pm.expect(plan.modules.length).to.eql(2));",
+                  "pm.test('code unchanged', () => pm.expect(plan.code).to.eql(pm.collectionVariables.get('planCode')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change price only — modules must be preserved",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"name\": \"Postman Test Plan\",\n    \"monthlyPrice\": 1799.00,\n    \"maxUsers\": 3,\n    \"maxStorageBytes\": 1073741824\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('price updated', () => pm.expect(plan.monthlyPrice).to.eql(1799.00));",
+                  "pm.test('modules survived the price edit', () => pm.expect(plan.modules.length).to.eql(2));",
+                  "pm.test('omitted tagline was cleared', () => pm.expect(plan.tagline).to.be.null);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clear modules with an empty array",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"name\": \"Postman Test Plan\",\n    \"monthlyPrice\": 1799.00,\n    \"maxUsers\": 3,\n    \"moduleIds\": []\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('modules cleared', () => pm.expect(pm.response.json().data.modules.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unlimited seats and storage + VAT inclusive",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"name\": \"Postman Test Plan\",\n    \"monthlyPrice\": 1799.00,\n    \"maxUsers\": null,\n    \"maxStorageBytes\": null,\n    \"vatIncluded\": true,\n    \"currency\": \"NPR\"\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('null seats = unlimited', () => pm.expect(plan.maxUsers).to.be.null);",
+                  "pm.test('null storage = unlimited', () => pm.expect(plan.maxStorageBytes).to.be.null);",
+                  "pm.test('VAT flag stored', () => pm.expect(plan.vatIncluded).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reject: update cannot rename the code",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"code\": \"HACKED_CODE\",\n    \"name\": \"Renamed but code intact\",\n    \"monthlyPrice\": 1799.00\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plan = pm.response.json().data;",
+                  "pm.test('name changed', () => pm.expect(plan.name).to.eql('Renamed but code intact'));",
+                  "pm.test('code is immutable', () => pm.expect(plan.code).to.eql(pm.collectionVariables.get('planCode')));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Status & visibility",
+      "item": [
+        {
+          "name": "Deactivate the plan",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"isActive\": false\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}", "status"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "pm.test('isActive false', () => pm.expect(pm.response.json().data.isActive).to.be.false);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Public catalogue no longer lists it",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200', () => pm.response.to.have.status(200));",
+                  "const plans = pm.response.json().data;",
+                  "const code = pm.collectionVariables.get('planCode');",
+                  "pm.test('deactivated plan is hidden from the pricing page', () => {",
+                  "  pm.expect(plans.find(p => p.code === code)).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivate the plan",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"isActive\": true\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}/status", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}", "status"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('isActive true again', () => pm.expect(pm.response.json().data.isActive).to.be.true);"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Make the plan private (hidden but kept)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": {\n    \"name\": \"Postman Test Plan\",\n    \"monthlyPrice\": 1799.00,\n    \"isPublic\": false\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('isPublic false', () => pm.expect(pm.response.json().data.isPublic).to.be.false);"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Private plan stays hidden from the catalogue",
+          "auth": { "type": "noauth" },
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/plans", "host": ["{{baseUrl}}"], "path": ["api", "v1", "plans"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const plans = pm.response.json().data;",
+                  "const code = pm.collectionVariables.get('planCode');",
+                  "pm.test('private plan is not public', () => pm.expect(plans.find(p => p.code === code)).to.be.undefined);",
+                  "pm.test('seeded plans are still public', () => pm.expect(plans.find(p => p.code === 'STARTER')).to.exist);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Delete",
+      "item": [
+        {
+          "name": "Delete the plan",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200 deleted', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fetch the deleted plan (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('404 gone', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete again (404)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/super-admin/plans/{{planId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "super-admin", "plans", "{{planId}}"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 on the second delete (already gone)', () => pm.response.to.have.status(404));",
+                  "pm.collectionVariables.set('planId', '');"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

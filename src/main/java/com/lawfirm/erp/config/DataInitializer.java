@@ -15,6 +15,8 @@ import com.lawfirm.erp.firm.repository.FirmModuleRepository;
 import com.lawfirm.erp.firm.repository.FirmRepository;
 import com.lawfirm.erp.modules.projectmanagement.entity.RenewalType;
 import com.lawfirm.erp.modules.projectmanagement.repository.RenewalTypeRepository;
+import com.lawfirm.erp.modules.subscription.entity.Plan;
+import com.lawfirm.erp.modules.subscription.repository.PlanRepository;
 import com.lawfirm.erp.rbac.entity.Module;
 import com.lawfirm.erp.rbac.entity.ModulePermission;
 import com.lawfirm.erp.rbac.entity.Permission;
@@ -33,6 +35,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -52,6 +55,7 @@ public class DataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final FirmModuleRepository firmModuleRepository;
     private final RenewalTypeRepository renewalTypeRepository;
+    private final PlanRepository planRepository;
     private final SystemConfigService systemConfigService;
 
     private static final String FULL      = "FULL";
@@ -76,6 +80,7 @@ public class DataInitializer implements CommandLineRunner {
         assignPermissionsToRoles();
         seedDefaultRenewalTypes();
         seedModulesForSystemFirm(systemFirm);
+        seedDefaultPlans();
 
         log.info("=== DataInitializer: seed complete ===");
     }
@@ -261,6 +266,59 @@ public class DataInitializer implements CommandLineRunner {
                 }
             }
         }
+    }
+
+    private static final long GIB = 1024L * 1024L * 1024L;
+
+    /**
+     * Seeds the three sellable plans once. Existing plans are never touched, so a Super Admin's edits
+     * (a new price, an extra module, a renamed tier) always survive a restart.
+     */
+    private void seedDefaultPlans() {
+        seedPlan("STARTER", "Starter", "Your practice, properly organised.", null, 10,
+                new BigDecimal("2499.00"), new BigDecimal("24990.00"), 5, 5 * GIB);
+
+        seedPlan("PROFESSIONAL", "Professional", "Everything a growing firm needs, including automatic court hearing sync.",
+                "Most popular", 20,
+                new BigDecimal("4999.00"), new BigDecimal("49990.00"), 15, 25 * GIB);
+
+        seedPlan("ENTERPRISE", "Enterprise", "One system for every partner, fee-earner and office.", null, 30,
+                new BigDecimal("9999.00"), new BigDecimal("99990.00"), 50, 100 * GIB);
+    }
+
+    /**
+     * Modules are deliberately not attached here. The module list keeps growing, and a hardcoded set in
+     * this class would silently go stale the moment a module is added. Modules are assigned to a plan by
+     * a Super Admin through PUT /api/v1/super-admin/plans/{id} with ids read from the module API — data,
+     * not code — so a new module becomes attachable without touching this file.
+     *
+     * <p>Plans that already exist are left alone, so a Super Admin's edits always survive a restart.
+     */
+    private void seedPlan(String code, String name, String tagline, String badge, int sortOrder,
+                          BigDecimal monthlyPrice, BigDecimal yearlyPrice,
+                          Integer maxUsers, Long maxStorageBytes) {
+        if (planRepository.existsByCode(code)) {
+            return;
+        }
+
+        Plan plan = Plan.builder()
+                .code(code)
+                .name(name)
+                .tagline(tagline)
+                .badge(badge)
+                .sortOrder(sortOrder)
+                .monthlyPrice(monthlyPrice)
+                .yearlyPrice(yearlyPrice)
+                .currency("NPR")
+                .vatIncluded(false)
+                .maxUsers(maxUsers)
+                .maxStorageBytes(maxStorageBytes)
+                .isPublic(true)
+                .build();
+        plan.setActive(true);
+
+        planRepository.save(plan);
+        log.info("  + Plan: {} ({}/month, no modules yet - assign them via the plan API)", code, monthlyPrice);
     }
 
     private void assignPermissionsToRoles() {

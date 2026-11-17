@@ -65,6 +65,8 @@ public class SecurityConfig {
                             "/api/v1/super-admin/login",
                             "/api/v1/super-admin/register"
                     ).permitAll();
+                    // The pricing page reads the plan catalogue before anyone has an account.
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/plans").permitAll();
                     // API docs are a dev convenience — never expose them in production.
                     if (!production) {
                         auth.requestMatchers(

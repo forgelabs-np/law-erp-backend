@@ -1,5 +1,6 @@
 package com.lawfirm.erp.common.service;
 
+import com.lawfirm.erp.common.config.ConfigKeyRegistry;
 import com.lawfirm.erp.common.dto.SystemConfigSettingView;
 import com.lawfirm.erp.common.entity.SystemConfig;
 import com.lawfirm.erp.common.exception.BusinessRuleException;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -344,8 +346,8 @@ class SystemConfigServiceTest {
             systemConfigService.seedGlobalDefaults();
 
             ArgumentCaptor<SystemConfig> captor = ArgumentCaptor.forClass(SystemConfig.class);
-            // 17 GLOBAL registry entries are seed=true; APP_NAME already exists → 16 inserts.
-            verify(systemConfigRepository, times(16)).save(captor.capture());
+            int seedable = (int) ConfigKeyRegistry.GLOBAL.stream().filter(def -> def.seed).count();
+            verify(systemConfigRepository, times(seedable - 1)).save(captor.capture());
 
             List<SystemConfig> saved = captor.getAllValues();
             assertTrue(saved.stream().noneMatch(c -> SystemConfigService.KEY_APP_NAME.equals(c.getConfigKey())));
@@ -465,11 +467,30 @@ class SystemConfigServiceTest {
         }
 
         @Test
-        @DisplayName("Email links fall back to the code defaults when unset")
+        @DisplayName("Email links fall back to the dev login URL outside production")
         void emailLinks_fallBackToDefaults() {
-            assertEquals(SystemConfigService.DEFAULT_LOGIN_URL, systemConfigService.loginUrl());
+            assertEquals(SystemConfigService.DEFAULT_DEV_LOGIN_URL, systemConfigService.loginUrl());
             assertEquals(SystemConfigService.DEFAULT_CLIENT_PORTAL_URL,
                     systemConfigService.clientPortalUrl());
+        }
+
+        @Test
+        @DisplayName("Login URL falls back to the production URL when production mode is on")
+        void loginUrl_productionFallback() {
+            ReflectionTestUtils.setField(systemConfigService, "appProductionFallback", true);
+
+            assertEquals(SystemConfigService.DEFAULT_LOGIN_URL, systemConfigService.loginUrl());
+            assertEquals("https://crm.tarikh.tech/auth/login", systemConfigService.loginUrl());
+        }
+
+        @Test
+        @DisplayName("A stored LOGIN_URL wins over both fallbacks")
+        void loginUrl_storedValueWins() {
+            when(systemConfigRepository.findByConfigKey(SystemConfigService.KEY_LOGIN_URL))
+                    .thenReturn(Optional.of(row(SystemConfigService.KEY_LOGIN_URL,
+                            "https://crm.acme.test/auth/login")));
+
+            assertEquals("https://crm.acme.test/auth/login", systemConfigService.loginUrl());
         }
     }
 }

@@ -57,6 +57,10 @@ public class SystemConfigService {
     public static final String KEY_LOGIN_LOCK_MINUTES = "LOGIN_LOCK_MINUTES";
     public static final String KEY_TRIAL_DEFAULT_DAYS = "TRIAL_DEFAULT_DAYS";
     public static final String KEY_TRIAL_WARNING_DAYS = "TRIAL_WARNING_DAYS";
+    public static final String KEY_TRIAL_PLAN_CODE = "TRIAL_PLAN_CODE";
+    public static final String KEY_TRIAL_MIN_DAYS = "TRIAL_MIN_DAYS";
+    public static final String KEY_TRIAL_MAX_DAYS = "TRIAL_MAX_DAYS";
+    public static final String KEY_TRIAL_GRACE_DAYS = "TRIAL_GRACE_DAYS";
     public static final String KEY_NOTIFICATION_MAX_ATTEMPTS = "NOTIFICATION_MAX_ATTEMPTS";
     public static final String KEY_ACCESS_TOKEN_EXPIRY_MINUTES = "ACCESS_TOKEN_EXPIRY_MINUTES";
 
@@ -73,7 +77,10 @@ public class SystemConfigService {
     public static final long DEFAULT_STORAGE_QUOTA_BYTES = 5L * 1024 * 1024 * 1024;
     public static final int DEFAULT_DOCUMENT_MAX_FILENAME_LENGTH = 120;
 
-    public static final String DEFAULT_LOGIN_URL = "https://app.nepalcrm.com/login";
+    public static final String DEFAULT_TRIAL_PLAN_CODE = "STARTER";
+
+    public static final String DEFAULT_LOGIN_URL = "https://crm.tarikh.tech/auth/login";
+    public static final String DEFAULT_DEV_LOGIN_URL = "http://localhost:5173/auth/login";
     public static final String DEFAULT_CLIENT_PORTAL_URL = "https://app.nepalcrm.com/portal";
 
 
@@ -200,6 +207,25 @@ public class SystemConfigService {
         return intValue(KEY_TRIAL_WARNING_DAYS, 3);
     }
 
+    public String trialPlanCode() {
+        return getGlobal(KEY_TRIAL_PLAN_CODE)
+                .map(String::trim)
+                .filter(code -> !code.isEmpty())
+                .orElse(DEFAULT_TRIAL_PLAN_CODE);
+    }
+
+    public int trialMinDays() {
+        return intValue(KEY_TRIAL_MIN_DAYS, 1);
+    }
+
+    public int trialMaxDays() {
+        return intValue(KEY_TRIAL_MAX_DAYS, 365);
+    }
+
+    public int trialGraceDays() {
+        return intValue(KEY_TRIAL_GRACE_DAYS, 3);
+    }
+
     public int notificationMaxAttempts() {
         return intValue(KEY_NOTIFICATION_MAX_ATTEMPTS, 3);
     }
@@ -261,7 +287,13 @@ public class SystemConfigService {
     }
 
     public String loginUrl() {
-        return getGlobal(KEY_LOGIN_URL).filter(value -> !value.isBlank()).orElse(DEFAULT_LOGIN_URL);
+        return getGlobal(KEY_LOGIN_URL)
+                .filter(value -> !value.isBlank())
+                .orElse(isProductionMode() ? DEFAULT_LOGIN_URL : DEFAULT_DEV_LOGIN_URL);
+    }
+
+    private boolean isProductionMode() {
+        return productionFlag().orElse(appProductionFallback);
     }
 
     public String clientPortalUrl() {
@@ -274,6 +306,8 @@ public class SystemConfigService {
         switch (def.key) {
             case KEY_APP_PRODUCTION:
                 return appProductionFallback ? "Y" : "N";
+            case KEY_LOGIN_URL:
+                return loginUrl();
             case KEY_STORAGE_MAX_FILE_SIZE_BYTES:
                 return String.valueOf(storageProperties.getMaxFileSizeBytes());
             case KEY_STORAGE_UPLOAD_EXPIRY_SECONDS:
