@@ -1,7 +1,40 @@
 # Project State
 
 ## Current Focus
-**2026-11-17 — trials shipped on a new `firm_subscriptions` table; 716 tests green. Uncommitted on `devG`.**
+**2026-11-25 — plans are limits-only (seats / cases / storage); every plan grants every module; 769 tests
+green on `devA`.**
+The product owner's call: a plan must not own modules or permissions, only guard *number of cases*, *number
+of users* and *storage*. That turned out to be the smaller design — plans never granted permissions, so
+cutting the `plan_modules` matrix *deleted* code (~120 lines: the recursive subtree walk, the
+disable-outside-plan pass, `PlanModule`/repository/DTO, the picker docs) and also killed the
+`fk_plan_modules_module` FK that made `DELETE /modules/{id}` 500. There is no `plan_modules` table any more
+(`V2026_11_25`).
+
+What exists now: `plans` carries `max_users` / `max_cases` / `max_storage_bytes` (null = unlimited) and a
+price. `FirmSubscription.snapshotFrom(plan)` copies price **and** the three limits at sale time, so editing
+a plan never re-prices or re-limits an existing firm; converting a firm to a plan is the upgrade path.
+`FirmLimits` is the only entitlement reader and guards exactly two creates — employee (active staff users,
+**admin counted**, clients excluded) and matter (matters with status ACTIVE; dormant/closed free the slot;
+court cases filed under a matter never count, so appeals are never penalised). Null limit, or no
+subscription row at all, means unlimited. Errors are `BusinessRuleException` with stable prefixes
+`Seat limit reached:` / `Case limit reached:`; nothing is ever deleted or deactivated to enforce a limit —
+only creates are blocked. `applyEntitlements` is now "enable every module + set the quota".
+
+Firm creation (`POST /super-admin/firms`) accepts `planCode` + `billingCycle` and bootstraps firm, admin,
+roles, subscription, all modules and the quota in one transaction; trials keep their per-firm length.
+`cloneSystemRolesForFirm` **now copies `role_permissions`** (CLIENT deliberately skipped — the portal
+authorises by role + own-record scope, and staff codes would have opened firm-side endpoints that check the
+same codes without a client-scope guard; `ProjectController` proved it). `GET /api/v1/firm/limits` exposes
+the snapshot plus live usage for firm staff, so the FE can render "3 of 5 seats".
+
+Docs: `docs/guide/Plans/Pricing.md` rewritten, **new `docs/guide/Plans/Limits.md`** for the frontend,
+`docs/v2/subscription-plans-module.md` rewritten, Postman collection rebuilt. Suite: **769 green**.
+Known gaps: no per-firm limit override (convert to change), no self-serve upgrade, no payment, no near-limit
+warnings, count-then-insert can overshoot by one. Dev PostgreSQL still owes `V2026_11_17` and
+`V2026_11_25`. Detail in `memory/2026-11-25.md`.
+
+## Previous Focus (2026-11-17) — trials & subscriptions
+**2026-11-17 — trials shipped on a new `firm_subscriptions` table; 716 tests green (committed as `ef96a7d` on `devA`).**
 Trial length is **per firm** (7/15/30/60 or anything else), chosen when the trial starts: the product owner
 overrode the review's "platform-wide trial" idea, so `plans.trial_days` was **removed** and the trial now
 lives in `firm_subscriptions` (plan + price/currency **snapshot**, `status` TRIAL/ACTIVE/EXPIRED/CANCELLED,
@@ -239,6 +272,10 @@ cleanup for existing firm rows carrying a `SUPER_ADMIN` role), a Postgres (not H
 native `date(...)` aggregates, and the manual UI checklist sign-off.
 
 ## Branch
+**2026-11-25 correction:** the tree is **clean**; everything through 2026-11-17 (plans catalogue +
+trials/subscriptions) is committed as `ef96a7d "New Version"` on **`devA`**, not uncommitted on `devG`.
+The paragraph below is historical.
+
 `devG` — everything from 2026-09-23 is **uncommitted** here: the six-bug batch, the F-9
 refresh-token work, the reset-mail changes (firm-admin + Super Admin paths), the `AUTH-14`
 extension and `docs/frontend-reset-password-guide.md`. 2026-09-25 adds `UpdateFirmRequest`,
@@ -345,6 +382,11 @@ verified. **Remaining (environment):** confirm the logo upload round-trips throu
 document upload did — Docker was down on 2026-10-08. 
 
 ## Deep History Index
+- `memory/2026-11-25.md` — the limits-only redesign: why "plan = seats/cases/storage, every plan grants
+  every module" is the smaller design (it deletes the module matrix), why "case" means the matter and not
+  the court case (appeals must stay free to record), the snapshot rule, the `isEnabled`-returns-false trap
+  that forced seeding modules at firm creation, the CLIENT-role exception in the permission clone, and the
+  full build + docs + 769-green verification
 - `memory/2026-11-17.md` — design review of the plans module: why "template, not runtime calculator"
   survives scrutiny; the firm-born-with-zero-permissions root cause (and why plan application must not
   be where it is fixed); the storage `null`-vs-`0` trap across three knobs; the module-delete FK hole;

@@ -11,6 +11,12 @@ public interface FirmModuleService {
 
     FirmModuleResponse enableModuleForFirm(UUID firmId, EnableModuleRequest request);
 
+    /**
+     * Enables every active module for the firm. Every plan grants every module, so this is what a firm
+     * gets when it is created, when a trial starts and when a subscription activates.
+     */
+    void enableAllForFirm(UUID firmId, boolean trial);
+
     FirmModuleResponse getModuleConfig(UUID firmId, UUID moduleId);
 
     List<FirmModuleResponse> getFirmModules(UUID firmId);

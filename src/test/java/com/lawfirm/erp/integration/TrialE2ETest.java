@@ -19,7 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -302,23 +302,23 @@ class TrialE2ETest extends BaseIntegrationTest {
     // ═══════════════════════════════════════════════════════════════════════
 
     @Test
-    @DisplayName("Starting a trial enables the plan's modules, including child modules")
-    void trialAppliesModulesIncludingChildren() throws Exception {
-        createPlan("E2E_CONFIG_PLAN", null, "CONFIGURATION");
+    @DisplayName("Starting a trial enables every module, including child modules")
+    void trialEnablesEveryModuleIncludingChildren() throws Exception {
+        createPlan("E2E_CONFIG_PLAN", null);
         Firm firm = createFirm("TRIALMODS", "Trial Modules Firm");
 
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_CONFIG_PLAN", 14))));
 
         assertTrue(isEnabled(firm, "CONFIGURATION"));
-        assertTrue(isEnabled(firm, "GLOBAL_CONFIG"), "a child of the plan's module must come along");
+        assertTrue(isEnabled(firm, "GLOBAL_CONFIG"), "child modules must come along");
         assertTrue(isEnabled(firm, "FIRM_CONFIG"));
+        assertTrue(isEnabled(firm, "BILLING"), "every plan grants every module");
         assertTrue(isTrialRow(firm, "CONFIGURATION"), "module rows must be marked as trial");
-        assertFalse(isEnabled(firm, "BILLING"));
     }
 
     @Test
-    @DisplayName("Modules outside the chosen plan are switched off for that firm")
-    void modulesOutsideThePlanAreDisabled() throws Exception {
+    @DisplayName("A plan never switches off a module the firm already had")
+    void existingModulesAreNeverSwitchedOff() throws Exception {
         Firm firm = createFirm("TRIALSWITCH", "Trial Switch Firm");
         firmModuleRepository.save(FirmModule.builder()
                 .firm(firm)
@@ -329,11 +329,12 @@ class TrialE2ETest extends BaseIntegrationTest {
                 .build());
         assertTrue(isEnabled(firm, "BILLING"));
 
-        createPlan("E2E_SMALL_PLAN", null, "CASE_MANAGEMENT");
+        createPlan("E2E_SMALL_PLAN", null);
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_SMALL_PLAN", 14))));
 
+        assertTrue(isEnabled(firm, "BILLING"), "a plan must not disable an existing module");
         assertTrue(isEnabled(firm, "CASE_MANAGEMENT"));
-        assertFalse(isEnabled(firm, "BILLING"), "a trial must not leave a bigger plan's module on");
+        assertTrue(isTrialRow(firm, "BILLING"), "existing rows join the trial");
     }
 
     @Test
@@ -349,11 +350,12 @@ class TrialE2ETest extends BaseIntegrationTest {
                 .isTrial(false)
                 .build());
 
-        createPlan("E2E_SCOPED_PLAN", null, "CASE_MANAGEMENT");
+        createPlan("E2E_SCOPED_PLAN", null);
         assertSuccess(authPost(saToken, trialUrl(trialled), apiRequest(trialBody("E2E_SCOPED_PLAN", 14))));
 
         assertTrue(isEnabled(trialled, "CASE_MANAGEMENT"));
-        assertFalse(isEnabled(untouched, "CASE_MANAGEMENT"));
+        assertTrue(isEnabled(trialled, "BILLING"), "a trial enables every module");
+        assertFalse(isEnabled(untouched, "CASE_MANAGEMENT"), "a trial must not leak into another firm");
         assertTrue(isEnabled(untouched, "BILLING"));
         assertTrue(subscriptionRepository.findByFirmId(untouched.getId()).isEmpty());
     }
@@ -361,7 +363,7 @@ class TrialE2ETest extends BaseIntegrationTest {
     @Test
     @DisplayName("The storage quota follows the plan, in bytes")
     void storageQuotaFollowsThePlan() throws Exception {
-        createPlan("E2E_QUOTA_PLAN", 2 * GIB, "CASE_MANAGEMENT");
+        createPlan("E2E_QUOTA_PLAN", 2 * GIB);
         Firm firm = createFirm("TRIALQUOTA", "Trial Quota Firm");
 
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_QUOTA_PLAN", 14))));
@@ -374,7 +376,7 @@ class TrialE2ETest extends BaseIntegrationTest {
     @Test
     @DisplayName("A plan with no storage limit gives unlimited quota, not the 5 GiB default")
     void unlimitedPlanGivesUnlimitedQuota() throws Exception {
-        createPlan("E2E_UNLIMITED_PLAN", null, "CASE_MANAGEMENT");
+        createPlan("E2E_UNLIMITED_PLAN", null);
         Firm firm = createFirm("TRIALUNLIMITED", "Trial Unlimited Firm");
 
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_UNLIMITED_PLAN", 14))));
@@ -438,6 +440,7 @@ class TrialE2ETest extends BaseIntegrationTest {
         assertEquals("TRIAL", data.path("status").asText());
         assertEquals(45, data.path("trialDays").asInt());
         assertEquals(15, data.path("maxUsers").asInt());
+        assertTrue(data.path("maxCases").isNull(), "a plan without a case limit is unlimited");
         assertEquals(25 * GIB, data.path("maxStorageBytes").asLong());
         assertEquals("NPR", data.path("currency").asText());
         assertEquals(4999.00, data.path("monthlyPrice").asDouble(), 0.001);
@@ -538,7 +541,7 @@ class TrialE2ETest extends BaseIntegrationTest {
     @Test
     @DisplayName("Converting to monthly activates the firm and clears every trial flag")
     void convertToMonthlyActivates() throws Exception {
-        createPlan("E2E_MONTHLY_PLAN", null, "CASE_MANAGEMENT");
+        createPlan("E2E_MONTHLY_PLAN", null);
         Firm firm = createFirm("TRIALCONVERT", "Trial Convert Firm");
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_MONTHLY_PLAN", 30))));
         assertTrue(isTrialRow(firm, "CASE_MANAGEMENT"), "the trial must mark its module rows");
@@ -562,19 +565,19 @@ class TrialE2ETest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("Converting to a bigger plan yearly adds its modules and sets a one-year period")
-    void convertToYearlyUpgradesModules() throws Exception {
-        createPlan("E2E_UPGRADE", 50 * GIB, "CASE_MANAGEMENT", "DOCUMENT_MANAGEMENT");
+    @DisplayName("Converting to a bigger plan yearly keeps every module and sets a one-year period")
+    void convertToYearlyKeepsEveryModule() throws Exception {
+        createPlan("E2E_UPGRADE", 50 * GIB);
         Firm firm = createFirm("TRIALUPGRADE", "Trial Upgrade Firm");
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("STARTER", 15))));
-        assertFalse(isEnabled(firm, "DOCUMENT_MANAGEMENT"));
 
         LocalDateTime before = LocalDateTime.now();
         MvcResult result = authPost(saToken, convertUrl(firm),
                 apiRequest(convertBody("E2E_UPGRADE", "YEARLY")));
         assertSuccess(result);
 
-        assertTrue(isEnabled(firm, "DOCUMENT_MANAGEMENT"), "an upgrade must add the new plan's modules");
+        assertTrue(isEnabled(firm, "DOCUMENT_MANAGEMENT"));
+        assertTrue(isEnabled(firm, "CASE_MANAGEMENT"), "converting to a bigger plan keeps everything on");
         assertEquals(50 * GIB, storageQuotaService.usage(firm.getId()).quotaBytes());
         assertCloseTo(before.plusYears(1),
                 LocalDateTime.parse(parseResponse(result).path("data").path("endsAt").asText()));
@@ -673,16 +676,22 @@ class TrialE2ETest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("The database refuses to delete a plan a firm is subscribed to")
+    @DisplayName("A plan a firm is subscribed to cannot be deleted, by the API or by the database")
     void deletingAPlanInUseIsBlocked() throws Exception {
-        createPlan("E2E_IN_USE", null, "CASE_MANAGEMENT");
+        createPlan("E2E_IN_USE", null);
         Firm firm = createFirm("TRIALINUSE", "Trial In Use Firm");
         assertSuccess(authPost(saToken, trialUrl(firm), apiRequest(trialBody("E2E_IN_USE", 14))));
 
         var plan = planRepository.findByCode("E2E_IN_USE").orElseThrow();
-        planRepository.delete(plan);
 
-        assertThrows(DataIntegrityViolationException.class, planRepository::flush,
+        MvcResult viaApi = authDelete(saToken, PLANS + "/" + plan.getId());
+        assertBadRequest(viaApi);
+        assertTrue(parseResponse(viaApi).path("message").asText().contains("in use"));
+        assertTrue(planRepository.findByCode("E2E_IN_USE").isPresent(), "the plan must survive");
+
+        // The foreign key is the last line of defence if anything ever bypasses the service.
+        planRepository.delete(plan);
+        assertThrows(DataAccessException.class, planRepository::flush,
                 "firm_subscriptions.plan_id must keep a sold plan alive");
     }
 
@@ -726,17 +735,10 @@ class TrialE2ETest extends BaseIntegrationTest {
         return body;
     }
 
-    private String createPlan(String code, Long maxStorageBytes, String... moduleCodes) throws Exception {
+    private String createPlan(String code, Long maxStorageBytes) throws Exception {
         Map<String, Object> body = planBody(code);
         if (maxStorageBytes != null) {
             body.put("maxStorageBytes", maxStorageBytes);
-        }
-        if (moduleCodes.length > 0) {
-            List<UUID> ids = new ArrayList<>();
-            for (String moduleCode : moduleCodes) {
-                ids.add(module(moduleCode).getId());
-            }
-            body.put("moduleIds", ids);
         }
 
         MvcResult created = authPost(saToken, PLANS, apiRequest(body));

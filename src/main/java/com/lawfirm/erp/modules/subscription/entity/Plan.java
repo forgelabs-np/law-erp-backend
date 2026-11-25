@@ -9,16 +9,15 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * A sellable subscription plan.
  *
- * <p>A plan is a <b>template</b>: it describes a price, a seat limit, a storage limit and the set of
- * modules a firm gets. Assigning a plan to a firm is what materialises those into real entitlements;
- * the plan itself is never evaluated per request. Keeping it that way means editing a price can never
- * slow down or break a live request.
+ * <p>A plan sells exactly three limits — active staff seats, active cases and stored documents — and
+ * every plan grants every module. Modules are therefore not a commercial dimension: availability lives
+ * in {@code firm_modules} (the Super Admin's per-firm switch) and what a role may do inside a module
+ * lives in {@code role_permissions}. A plan is a <b>template</b>: assigning it to a firm snapshots these
+ * limits onto {@code firm_subscriptions}, and the plan itself is never read on a per-request path.
  *
  * <p>{@code code} is the stable identifier (STARTER / PROFESSIONAL / ENTERPRISE). It is immutable after
  * creation because integrations and reports key off it. Everything else — name, prices, limits, wording —
@@ -64,9 +63,20 @@ public class Plan extends ActiveAuditableEntity {
     @Builder.Default
     private Boolean vatIncluded = false;
 
-    /** Null means unlimited staff seats. Clients are never counted. */
+    /**
+     * Null means unlimited staff seats. Counted as active staff users of the firm (the firm admin
+     * included) — clients never consume a seat.
+     */
     @Column(name = "max_users")
     private Integer maxUsers;
+
+    /**
+     * Null means unlimited cases. Counted as matters with status ACTIVE — dormant and closed matters
+     * free their slot. A matter is one client engagement; the court cases filed under it (appeals,
+     * transfers) never count separately.
+     */
+    @Column(name = "max_cases")
+    private Integer maxCases;
 
     /** Null means unlimited document storage. Stored in bytes because that is what the quota service uses. */
     @Column(name = "max_storage_bytes")
@@ -84,8 +94,4 @@ public class Plan extends ActiveAuditableEntity {
     @Column(name = "is_public", nullable = false)
     @Builder.Default
     private Boolean isPublic = true;
-
-    @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
-    @Builder.Default
-    private List<PlanModule> modules = new ArrayList<>();
 }

@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -250,11 +251,13 @@ class FirmRoleMatrixQaTest extends QaBaseTest {
                 permIds("CASE_MANAGEMENT:ACCESS", "CASE_MANAGEMENT:VIEW", "ROLE_MANAGEMENT:ACCESS", "ROLE_MANAGEMENT:VIEW"));
         String admin = token(firmAdmin(firm, "qa_role5_admin"));
 
+        Set<String> paralegalBefore = permCodes(firmRole(firm, "PARALEGAL").getId());
+
         MvcResult result = assignRolePermissions(admin, firmRole(firm, "PARALEGAL"),
                 permIds("EMPLOYEE:ACCESS", "EMPLOYEE:VIEW", "EMPLOYEE:EDIT"));
         assertDenied(result, "firm admin granting a permission it does not hold");
-        assertTrue(permCodes(firmRole(firm, "PARALEGAL").getId()).isEmpty(),
-                "Paralegal role must stay empty after a rejected escalation attempt");
+        assertEquals(paralegalBefore, permCodes(firmRole(firm, "PARALEGAL").getId()),
+                "Paralegal role must be unchanged after a rejected escalation attempt");
     }
 
     // ═══════════════════════════════════════════════════════════════════════

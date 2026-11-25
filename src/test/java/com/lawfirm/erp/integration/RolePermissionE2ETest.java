@@ -87,22 +87,30 @@ class RolePermissionE2ETest extends BaseIntegrationTest {
 
     @Test
     @Order(1)
-    @DisplayName("Firm roles start with 0 permissions (no auto-cloning)")
-    void firmRolesStartEmpty() throws Exception {
+    @DisplayName("Staff roles are cloned with the system role's permissions; CLIENT starts empty")
+    void firmRolesStartAsWorkingCopies() throws Exception {
         setupTwoFirms();
 
         Role firmAdminA = roleRepository.findByFirmIdAndRoleCode(firmA.getId(), "FIRM_ADMIN").orElseThrow();
         Role firmAdvocateA = roleRepository.findByFirmIdAndRoleCode(firmA.getId(), "ADVOCATE").orElseThrow();
+        Role firmClientA = roleRepository.findByFirmIdAndRoleCode(firmA.getId(), "CLIENT").orElseThrow();
 
         Set<String> adminPerms = rolePermissionRepository.findPermissionsByRoleId(firmAdminA.getId())
                 .stream().map(Permission::getCode).collect(Collectors.toSet());
         Set<String> advocatePerms = rolePermissionRepository.findPermissionsByRoleId(firmAdvocateA.getId())
                 .stream().map(Permission::getCode).collect(Collectors.toSet());
 
-        Assertions.assertTrue(adminPerms.isEmpty(),
-                "Firm FIRM_ADMIN should start with 0 permissions, got: " + adminPerms.size());
-        Assertions.assertTrue(advocatePerms.isEmpty(),
-                "Firm ADVOCATE should start with 0 permissions, got: " + advocatePerms.size());
+        Assertions.assertEquals(systemPermissionCodes("FIRM_ADMIN"), adminPerms,
+                "FIRM_ADMIN must be usable on day one");
+        Assertions.assertEquals(systemPermissionCodes("ADVOCATE"), advocatePerms,
+                "ADVOCATE must be usable on day one");
+        Assertions.assertTrue(rolePermissionRepository.findPermissionsByRoleId(firmClientA.getId()).isEmpty(),
+                "CLIENT is authorised by role + own-record scope, not by staff permission codes");
+    }
+
+    private Set<String> systemPermissionCodes(String roleCode) {
+        return rolePermissionRepository.findPermissionsByRoleId(getSystemRole(roleCode).getId())
+                .stream().map(Permission::getCode).collect(Collectors.toSet());
     }
 
     @Test
@@ -288,7 +296,8 @@ class RolePermissionE2ETest extends BaseIntegrationTest {
                 .stream().map(Permission::getCode).collect(Collectors.toSet());
 
         Assertions.assertEquals(firmAPerms, firmBPerms,
-                "Both firms should start with identical (empty) FIRM_ADMIN permissions");
+                "Both firms should start with identical FIRM_ADMIN permissions");
+        Set<String> firmBPermsBefore = new HashSet<>(firmBPerms);
 
         MvcResult ceilingResult = authGet(firmAToken,
                 "/api/v1/firm/roles/" + firmAAdmin.getId() + "/permissions");
@@ -308,8 +317,8 @@ class RolePermissionE2ETest extends BaseIntegrationTest {
 
         Assertions.assertNotEquals(firmAPerms, firmBPerms,
                 "Firm A permissions should differ from Firm B after modification");
-        Assertions.assertTrue(firmBPerms.isEmpty(),
-                "Firm B permissions should remain empty (unchanged)");
+        Assertions.assertEquals(firmBPermsBefore, firmBPerms,
+                "Firm B permissions must be unchanged by Firm A's edits");
     }
 
     @Test

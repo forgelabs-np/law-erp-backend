@@ -15,6 +15,7 @@ import com.lawfirm.erp.modules.casemanagement.dto.response.*;
 import com.lawfirm.erp.modules.casemanagement.entity.*;
 import com.lawfirm.erp.modules.casemanagement.enums.*;
 import com.lawfirm.erp.modules.casemanagement.repository.*;
+import com.lawfirm.erp.modules.subscription.service.FirmLimits;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +35,7 @@ import java.util.stream.Collectors;
 public class MatterServiceImpl implements MatterService {
 
     private final MatterRepository matterRepository;
+    private final FirmLimits firmLimits;
     private final CourtCaseRepository courtCaseRepository;
     private final CourtEventRepository courtEventRepository;
     private final MatterPartyRepository matterPartyRepository;
@@ -52,6 +54,9 @@ public class MatterServiceImpl implements MatterService {
         UUID firmId = getRequiredFirmId();
         String firmCode = FirmContextHolder.getFirmCode();
         if (firmCode == null) throw new ForbiddenException("Firm context required");
+
+        // Checked in the service, not the controller: anything that can open a file must pass here.
+        firmLimits.assertCanAddMatter(firmId);
 
         String matterNumber = matterNumberGenerator.generate(firmCode);
 

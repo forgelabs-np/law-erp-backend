@@ -1,7 +1,8 @@
 # Plans, Pricing & Trials — frontend guide
 
-Everything the frontend needs for the pricing page, the Super Admin plan editor, and the new per-firm
-trial flow.
+Everything the frontend needs for the pricing page, the Super Admin plan editor, creating a firm on a
+plan, and the trial flow. For the seat/case/storage enforcement behaviour see
+[`Limits.md`](./Limits.md) — that is the piece users actually bump into.
 
 **Base URL:** `http://localhost:6969` in dev, the API host in production. All paths below are relative to
 `/api/v1`.
@@ -10,25 +11,25 @@ trial flow.
 
 ## 1. What changed (read this first)
 
-If you built against last week's plans work, three things are different:
+A plan now sells **three limits** and nothing else. Every plan grants **every module**.
 
 | | Before | Now |
 |---|---|---|
-| Trial length | `trialDays` was a **column on the plan** — every plan payload had it | **Gone.** A trial is per firm: Super Admin types the days when starting it (7, 15, 30, 60, anything) |
-| Starting a trial | The trial was baked into firm creation | `POST /super-admin/firms/{firmId}/trial` |
-| Extending a trial | Moved firm dates only | Moves the subscription **and** the firm dates |
-| Converting | `convert-to-permanent` on the firm | `POST /super-admin/firms/{firmId}/subscription/convert` with a plan + billing cycle |
-| Subscription state | Nowhere — only `firm.isTrial` / `firm.trialExpiresAt` | Real record: plan, price snapshot, status, dates |
+| What a plan sells | price + seats + storage + **a module list** | price + **active seats, active cases, storage** |
+| `plan.modules` / `moduleIds` | required for the module picker | **Gone.** Every plan includes every module |
+| Limits are read from | the plan, live | the **subscription snapshot** taken at sale time |
+| Creating a firm on a plan | create firm, then `POST .../trial`, then maybe convert | `POST /super-admin/firms` with `planCode` — one call |
+| Where modules come from | the plan, applied at trial start | seeded on the firm at creation; Super Admin can still switch one off per firm |
+| A trial firm's roles | cloned with **no permissions** → every action 403'd | cloned **with** the system role's permissions → usable on day one |
 
 Practical consequences:
 
-- **`plan.trialDays` no longer exists.** Remove it from the plan editor form and from pricing cards. If
-  your code does `plan.trialDays`, it is `undefined` now.
-- Anything that says "14-day free trial" on the public pricing page is **copy**, not data — there is no
-  public endpoint that returns the trial length. Keep it as static text, or ask for a public config
-  endpoint if you need it dynamic.
-- `firm.trialExpiresAt` now means **trial end + grace** (see §6). For "your trial ends on X" use the
-  subscription endpoint, not the firm.
+- Remove the module checkbox tree from the plan editor. There is no `moduleIds` field any more.
+- A plan payload has no `modules` key. If your code reads `plan.modules`, it is `undefined` now.
+- The "what's included" list on a pricing card is the same for every plan — fetch it from
+  `GET /admin/modules/active` once, or keep it as static copy. Only the limits differ.
+- `maxCases` is new: `null` means unlimited, exactly like `maxUsers` and `maxStorageBytes`.
+- Editing a plan does **not** change existing firms. Their limits were snapshotted when they bought.
 
 ---
 
@@ -39,32 +40,27 @@ Every response is wrapped.
 Success:
 
 ```json
-{
-  "success": true,
-  "message": "Plans fetched successfully",
-  "responseCode": 200,
-  "data": { }
-}
+{ "success": true, "message": "Plans fetched successfully", "responseCode": 200, "data": { } }
 ```
 
-Error (same shape, `data` is absent, real HTTP status is set):
+Error (same shape, `data` absent, real HTTP status set):
 
 ```json
-{
-  "success": false,
-  "message": "Trial length must be between 1 and 365 days",
-  "responseCode": 400
-}
+{ "success": false, "message": "Plan 'STARTER' is not active", "responseCode": 400 }
 ```
 
-- `responseCode` always mirrors the HTTP status: `200`, `400`, `401`, `403`, `404`, `409`.
-- Show `message` directly to the user — it is written for humans ("Firm already has an ongoing trial or
-  subscription; extend it instead").
-- **Every POST / PUT / PATCH body must be wrapped in `data`:** `{ "data": { ... } }`. A raw body is a 400.
-  GET requests have no body.
-- Auth: `Authorization: Bearer <token>`. `401` = not logged in / token expired, `403` = logged in but not
-  allowed.
-- Timestamps are ISO-8601 **without** a timezone offset (`2026-12-01T09:00:00`), server-local time.
+- `responseCode` mirrors the HTTP status: `200`, `400`, `401`, `403`, `404`, `409`.
+- Show `message` directly — it is written for humans.
+- **Every POST / PUT / PATCH body must be wrapped in `data`:** `{ "data": { ... } }`. GET has no body.
+- Auth: `Authorization: Bearer <token>`. `401` = not logged in, `403` = logged in but not allowed.
+- Timestamps are ISO-8601 without an offset (`2026-12-01T09:00:00`), server-local time.
+
+Two limit errors are special — they mean "upgrade", not "fix your form". See `Limits.md` §5:
+
+| HTTP | `message` starts with |
+|---|---|
+| 400 | `Seat limit reached:` |
+| 400 | `Case limit reached:` |
 
 ---
 
@@ -72,11 +68,8 @@ Error (same shape, `data` is absent, real HTTP status is set):
 
 ### `GET /plans` — no auth
 
-This is the only endpoint the pricing page needs. It is public on purpose (it is whitelisted in Spring
-Security), so it works before anyone has an account.
-
-Returns **active and public** plans only, already sorted by `sortOrder`, then by monthly price. You do
-not need to sort or filter client-side.
+The only endpoint the pricing page needs. Public on purpose (whitelisted in Spring Security). Returns
+**active and public** plans, already sorted by `sortOrder`, then monthly price.
 
 ```json
 {
@@ -95,14 +88,12 @@ not need to sort or filter client-side.
       "currency": "NPR",
       "vatIncluded": false,
       "maxUsers": 5,
+      "maxCases": null,
       "maxStorageBytes": 5368709120,
       "badge": null,
       "sortOrder": 10,
       "isPublic": true,
       "isActive": true,
-      "modules": [
-        { "moduleId": "2b7d...", "moduleCode": "CASE_MANAGEMENT", "moduleName": "Case Management" }
-      ],
       "createdAt": "2026-11-16T10:12:31",
       "updatedAt": "2026-11-16T10:12:31"
     }
@@ -110,121 +101,30 @@ not need to sort or filter client-side.
 }
 ```
 
-Field rules for rendering:
+Field rules:
 
 | Field | Meaning |
 |---|---|
-| `monthlyPrice` / `yearlyPrice` | Plain numbers in `currency`. `yearlyPrice` is the **total for a year**, not a monthly-equivalent. |
-| `yearlyPrice: null` | Monthly-only plan — hide the monthly/yearly toggle for this plan, or disable it. |
-| `vatIncluded: false` | Price **excludes** VAT — add the VAT line in checkout copy. |
+| `monthlyPrice` / `yearlyPrice` | Plain numbers in `currency`. `yearlyPrice` is the **total for a year**, not a monthly equivalent. |
+| `yearlyPrice: null` | Monthly-only plan — hide or disable the monthly/yearly toggle. |
+| `vatIncluded: false` | Price excludes VAT — add the VAT line in checkout copy. |
 | `maxUsers: null` | Unlimited seats. Show "Unlimited users", never `0`. |
-| `maxStorageBytes: null` | Unlimited storage. Otherwise it is **bytes** — divide by `1073741824` for GB (`5368709120` → `5 GB`). |
-| `badge` | Ready-made ribbon text ("Most popular"), free to render as-is. |
-| `modules` | What the plan includes — perfect for the feature list. Use `moduleName` for display, `moduleCode` if you need to map to your own icons. |
+| `maxCases: null` | Unlimited cases. Show "Unlimited cases", never `0`. |
+| `maxStorageBytes: null` | Unlimited storage. Otherwise **bytes** — divide by `1073741824` for GB (`5368709120` → `5 GB`). |
+| `badge` | Ready-made ribbon text ("Most popular"). |
 | `isPublic` / `isActive` | Always `true` here (filtered server-side). Ignore them. |
 
-Seed data, so you know what to expect on a fresh database: `STARTER` 2499/24990, `PROFESSIONAL`
-4999/49990, `ENTERPRISE` 9999/99990, all in NPR. **Seeded plans have no modules attached** — a Super
-Admin assigns them. So if the feature list looks empty, that is data, not a bug.
+Seed data on a fresh database: `STARTER` 2499/24990 (5 users, 5 GB, unlimited cases), `PROFESSIONAL`
+4999/49990 (15 users, 25 GB), `ENTERPRISE` 9999/99990 (50 users, 100 GB), all NPR. **No seeded plan has a
+case limit** — set one in the plan editor if the pricing page should advertise it.
 
-There is no "compare plans" endpoint. Compare the plans you get from this one call.
+There is no "compare plans" endpoint; compare the plans from this call.
 
----
+### "What's included"
 
-## 4. Super Admin — plan management
+Every plan includes every module, so this list is plan-independent:
 
-All of these require a `SUPER_ADMIN` token. They are also visible in Swagger outside production.
-
-| Method | Path | Purpose |
-|---|---|---|
-| `GET` | `/super-admin/plans` | All plans, including inactive and private ones |
-| `GET` | `/super-admin/plans/{planId}` | One plan |
-| `POST` | `/super-admin/plans` | Create |
-| `PUT` | `/super-admin/plans/{planId}` | Update (full replace) |
-| `PATCH` | `/super-admin/plans/{planId}/status` | Activate / deactivate |
-| `DELETE` | `/super-admin/plans/{planId}` | Delete |
-
-### Create
-
-```json
-{
-  "data": {
-    "code": "PROFESSIONAL",
-    "name": "Professional",
-    "tagline": "Everything a growing firm needs.",
-    "description": "Long copy for the pricing page.",
-    "monthlyPrice": 4999.00,
-    "yearlyPrice": 49990.00,
-    "currency": "NPR",
-    "vatIncluded": false,
-    "maxUsers": 15,
-    "maxStorageBytes": 26843545600,
-    "badge": "Most popular",
-    "sortOrder": 20,
-    "isPublic": true,
-    "isActive": true,
-    "moduleIds": ["2b7d...", "9c1a..."]
-  }
-}
-```
-
-Validation, so the form can pre-check instead of waiting for a 400:
-
-- `code` — required, max 30, must start with a letter, letters/digits/underscore only. Stored
-  **uppercase**; a duplicate code is a `409` (`A plan with code 'X' already exists`). **Immutable after
-  creation** — do not put it in the edit form, or send it and it will be ignored.
-- `name` — required, max 60. Leading/trailing spaces are trimmed.
-- `monthlyPrice` — required, ≥ 0.
-- `yearlyPrice` — optional, ≥ 0. `null` = monthly-only plan.
-- `currency` — optional, exactly 3 chars, defaults to `NPR`, stored uppercase.
-- `maxUsers` — optional, ≥ 1. `null` = unlimited.
-- `maxStorageBytes` — optional, ≥ 1. `null` = unlimited. **Bytes**, so the UI should take GB and multiply.
-- `moduleIds` — optional array of module UUIDs. An unknown id returns 404 `Module not found: <id>` and
-  the whole create fails — nothing is silently dropped.
-
-`isPublic` defaults to `true`, `isActive` defaults to `true`, `sortOrder` defaults to `0`. `vatIncluded`
-defaults to `false`.
-
-### Update — it is a PUT, and that matters
-
-This is a **full replacement** of the editable fields. Send the whole form every time. Fields that are
-nullable by design (`tagline`, `description`, `yearlyPrice`, `maxUsers`, `maxStorageBytes`, `badge`) are
-**cleared by sending `null`** — so an empty input must become `null`, not be omitted.
-
-Differences from create:
-
-- `code` is not accepted — it stays as it was.
-- `moduleIds: null` (or omitted) = **leave the current modules alone**. `[]` = remove all modules. This is
-  deliberate: fixing a price must not wipe entitlements.
-- `currency: null`, `vatIncluded: null`, `isPublic: null`, `isActive: null`, `sortOrder: null` = leave
-  unchanged (only `maxUsers` / `maxStorageBytes` really mean "unlimited" when null).
-
-### Activate / deactivate
-
-`PATCH /super-admin/plans/{planId}/status`
-
-```json
-{ "data": { "isActive": false } }
-```
-
-Deactivating hides the plan from the public catalogue and blocks starting a trial / converting onto it
-("Plan 'X' is not active") — but **existing firms keep working**, because their modules live on the firm,
-not on the plan. This is the safe way to retire a plan.
-
-### Delete
-
-`DELETE /super-admin/plans/{planId}` removes the plan and its module links.
-
-**Do not delete a plan that a firm is subscribed to.** `firm_subscriptions` points at the plan, so the
-database blocks it and you get a 409 "A record with this data already exists" — not a friendly message.
-Deactivate instead.
-
-### Modules for the picker
-
-The plan editor needs the module list:
-
-`GET /api/v1/admin/modules/active` (not under `/super-admin`, and it needs the `MENU_MANAGEMENT:VIEW`
-permission — a Super Admin has it).
+`GET /admin/modules/active` (needs `MENU_MANAGEMENT:VIEW`, which a Super Admin has)
 
 ```json
 {
@@ -248,54 +148,196 @@ permission — a Super Admin has it).
 }
 ```
 
-Build the checkbox tree from `parentId` / `subModules`. **You only tick top-level modules when saving** —
-the backend automatically adds every child module of a ticked parent (both to the plan and, at trial
-start, to the firm). `icon` and `path` come from the backend, so your plan cards can match the sidebar.
-
-Module codes on a fresh database: `CASE_MANAGEMENT`, `DOCUMENT_MANAGEMENT`, `CLIENT_MANAGEMENT`,
-`BILLING`, `CALENDAR`, `EMPLOYEE`, `REPORTS`, `AUDIT`, `PROJECT_MANAGEMENT`, `ROLE_MANAGEMENT`,
-`FIRM_MANAGEMENT`, `MENU_MANAGEMENT`, `PERMISSION_MANAGEMENT`, `SCRAPER_MANAGEMENT`, `USER_MANAGEMENT`,
-`DASHBOARD_MANAGEMENT`, `NOTIFICATION_MANAGEMENT`, `CONFIGURATION`.
+Fetch once, cache it, render it on every card. Module codes on a fresh database: `CASE_MANAGEMENT`,
+`DOCUMENT_MANAGEMENT`, `CLIENT_MANAGEMENT`, `BILLING`, `CALENDAR`, `EMPLOYEE`, `REPORTS`, `AUDIT`,
+`PROJECT_MANAGEMENT`, `ROLE_MANAGEMENT`, `FIRM_MANAGEMENT`, `MENU_MANAGEMENT`, `PERMISSION_MANAGEMENT`,
+`SCRAPER_MANAGEMENT`, `USER_MANAGEMENT`, `DASHBOARD_MANAGEMENT`, `NOTIFICATION_MANAGEMENT`,
+`CONFIGURATION`.
 
 ---
 
-## 5. Trials — the new bit
+## 4. Super Admin — plan management
 
-A trial is: **one firm + one plan + a number of days you choose**. It is not a plan property, and it is
-not tied to firm creation.
+All of these require a `SUPER_ADMIN` token.
 
-### Start a trial
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/super-admin/plans` | All plans, including inactive and private |
+| `GET` | `/super-admin/plans/{planId}` | One plan |
+| `POST` | `/super-admin/plans` | Create |
+| `PUT` | `/super-admin/plans/{planId}` | Update (full replace) |
+| `PATCH` | `/super-admin/plans/{planId}/status` | Activate / deactivate |
+| `DELETE` | `/super-admin/plans/{planId}` | Delete — refused if a firm is on it |
 
-`POST /super-admin/firms/{firmId}/trial`
+### Create
 
 ```json
-{ "data": { "planCode": "STARTER", "days": 45 } }
+{
+  "data": {
+    "code": "PROFESSIONAL",
+    "name": "Professional",
+    "tagline": "Everything a growing firm needs.",
+    "description": "Long copy for the pricing page.",
+    "monthlyPrice": 4999.00,
+    "yearlyPrice": 49990.00,
+    "currency": "NPR",
+    "vatIncluded": false,
+    "maxUsers": 15,
+    "maxCases": 100,
+    "maxStorageBytes": 26843545600,
+    "badge": "Most popular",
+    "sortOrder": 20,
+    "isPublic": true,
+    "isActive": true
+  }
+}
 ```
 
-Both fields are optional:
+Validation, so the form can pre-check instead of waiting for a 400:
 
-- `days` — omit and the server uses `TRIAL_DEFAULT_DAYS` (14 on a fresh install). Must be between
-  `TRIAL_MIN_DAYS` (1) and `TRIAL_MAX_DAYS` (365). So 7, 15, 30, 60, 45, 90 all work — that is the
-  point of this change. Values outside the range are a 400, **not** clamped.
-- `planCode` — omit and the server uses `TRIAL_PLAN_CODE` (`STARTER` on a fresh install). This is the
-  plan the firm gets during the trial, so the trial experience matches a real Starter customer.
+- `code` — required, max 30, starts with a letter, letters/digits/underscore only. Stored **uppercase**;
+  duplicates are `409`. **Immutable after creation** — do not put it in the edit form.
+- `name` — required, max 60, trimmed.
+- `monthlyPrice` — required, ≥ 0. `yearlyPrice` — optional, ≥ 0, `null` = monthly-only.
+- `currency` — optional, exactly 3 chars, defaults `NPR`, stored uppercase.
+- `maxUsers` — optional, **≥ 1**. `null` = unlimited.
+- `maxCases` — optional, **≥ 1**. `null` = unlimited.
+- `maxStorageBytes` — optional, **≥ 1**. `null` = unlimited. **Bytes** — take GB in the UI and multiply.
+- `0` is a 400 for all three limits (`must be greater than or equal to 1`). Unlimited is `null`, never `0`.
 
-The endpoint is on the **firm** path, because a trial always belongs to a firm. Two firms can run 7 and
-60 days side by side.
+`isPublic` / `isActive` default to `true`, `sortOrder` to `0`, `vatIncluded` to `false`.
 
-What the backend does (you do not have to do any of it):
+### Update — it is a PUT, and that matters
 
-1. Creates or reuses the firm's subscription row, status `TRIAL`, with the plan's price **snapshotted**.
-2. Enables the plan's modules on the firm (plus child modules) and disables anything outside the plan.
-3. Sets the firm's storage quota from the plan (unlimited plan → unlimited, not 5 GB).
-4. Sets the firm `status` to `TRIAL` and flags it as a trial.
+A **full replacement** of the editable fields. Send the whole form every time. Nullable fields
+(`tagline`, `description`, `yearlyPrice`, `maxUsers`, `maxCases`, `maxStorageBytes`, `badge`) are
+**cleared by sending `null`** — an empty input must become `null`, not be omitted.
 
-Response (`TrialResponse`), which is also what `GET .../trial` returns:
+- `code` is not accepted; it stays as it was.
+- `currency: null`, `vatIncluded: null`, `isPublic: null`, `isActive: null`, `sortOrder: null` = leave
+  unchanged. Only the three limits really mean "unlimited" when `null`.
+
+**Editing a plan never changes an existing firm.** Limits and prices are snapshotted onto the
+subscription at sale time. If a firm should move to the new numbers, convert it to the plan again (see
+§6) — the snapshot is refreshed on every convert.
+
+### Activate / deactivate
+
+`PATCH /super-admin/plans/{planId}/status` → `{ "data": { "isActive": false } }`
+
+Deactivating hides the plan from the public catalogue and blocks trials/conversions onto it
+(`Plan 'X' is not active`), but existing firms keep working. This is the safe way to retire a plan.
+
+### Delete
+
+`DELETE /super-admin/plans/{planId}`
+
+Deleting a plan a firm is subscribed to is refused with `400`: *"Plan 'X' is in use by at least one firm
+— deactivate it instead of deleting it"*. Show that as a warning, not a crash.
+
+---
+
+## 5. Creating a firm on a plan
+
+`POST /super-admin/firms` — one call now creates the firm, its admin, its roles (with permissions), every
+module, the subscription and the storage quota, all in one transaction. A failure leaves nothing behind.
+
+```json
+{
+  "data": {
+    "lawFirmCode": "ACHHAM_LAW",
+    "name": "Achham Law Chambers",
+    "firmType": "FIRM",
+    "email": "office@achhamlaw.com",
+    "phone": "0912345678",
+    "address": "Mangalsen, Achham",
+    "jurisdiction": "Sudurpashchim",
+    "adminUsername": "achham_admin",
+    "adminEmail": "admin@achhamlaw.com",
+    "adminMobileNo": "9812345678",
+    "adminPassword": "AdminPass123!",
+    "adminFullName": "Bishnu Sharma",
+    "isTrial": true,
+    "trialDays": 14,
+    "planCode": "STARTER",
+    "billingCycle": "MONTHLY"
+  }
+}
+```
+
+| Field | Rule |
+|---|---|
+| `lawFirmCode` | Required, uppercase letters/digits/underscore, 3–30. Duplicate → `409`. |
+| `name` | Required, 2–100. |
+| `adminUsername` / `adminEmail` / `adminMobileNo` | Required, unique platform-wide. Mobile is exactly 10 digits. |
+| `adminPassword` | Required, 6–50. The admin is forced to change it at first login. |
+| `isTrial` | Defaults to `false`. `true` starts the trial immediately. |
+| `trialDays` | Only with `isTrial`. Omit for the platform default (14). Must be within `TRIAL_MIN_DAYS`–`TRIAL_MAX_DAYS` (1–365), otherwise `400`. |
+| `planCode` | Optional. **On a trial**, omit to use the platform trial plan (`STARTER`). **On a paid firm**, omit to create the firm with no subscription, and therefore unlimited everything (useful only for internal/unbilled firms). |
+| `billingCycle` | `MONTHLY` (default) or `YEARLY`. Anything else → `400`. Only meaningful with a plan. |
+
+Response:
 
 ```json
 {
   "success": true,
-  "message": "Trial started successfully",
+  "message": "Firm created successfully",
+  "responseCode": 200,
+  "data": {
+    "firmId": "44da5ecd-...",
+    "lawFirmCode": "ACHHAM_LAW",
+    "firmName": "Achham Law Chambers",
+    "adminUserId": "9b31...",
+    "adminUsername": "achham_admin",
+    "message": "Firm created successfully. Share lawFirmCode and credentials with admin."
+  }
+}
+```
+
+The response does **not** include the subscription — read it with `GET /super-admin/firms/{firmId}/trial`
+if the next screen needs the trial dates or limits.
+
+What the backend does, so you do not have to orchestrate it:
+
+1. Creates the firm (`TRIAL` or `ACTIVE`), the admin user, and clones the four firm roles **with the
+   system role's permissions** (CLIENT excepted — the portal authorises by role).
+2. Resolves the plan (must exist and be active).
+3. Writes the subscription with plan, price and the **three limits snapshotted**, plus the trial dates.
+4. Enables **every active module** for the firm (marked as trial rows during a trial).
+5. Sets the storage quota from the plan (`null` → unlimited, not the 5 GB default).
+
+Errors worth handling explicitly:
+
+| HTTP | `message` | When |
+|---|---|---|
+| 400 | `Plan 'X' is not active` | Plan deactivated between loading the picker and submitting |
+| 400 | `billingCycle must be MONTHLY or YEARLY` | Bad cycle |
+| 400 | `Trial length must be between 1 and 365 days` | `trialDays` out of range |
+| 404 | `Plan not found: X` | Unknown `planCode` |
+| 409 | `Firm code 'X' already exists` / `Admin username already exists` / `Admin email already exists` / `Admin mobile number already exists` | Duplicates |
+
+---
+
+## 6. Trials and conversion
+
+### Start a trial on an existing firm
+
+`POST /super-admin/firms/{firmId}/trial` → `{ "data": { "planCode": "STARTER", "days": 45 } }`
+
+Both optional (`days` defaults to 14, `planCode` to the configured trial plan). Same 1–365 rule, values
+are rejected, never clamped. Refused with `400` if the firm already has a running trial or an active
+subscription — extend or convert instead.
+
+Side effects: subscription row in `TRIAL` with the limits snapshotted, **every module enabled**, storage
+quota from the plan, firm flagged as a trial.
+
+### Read
+
+`GET /super-admin/firms/{firmId}/trial` — `404` when the firm has no subscription.
+
+```json
+{
+  "success": true,
   "data": {
     "firmId": "44da5ecd-...",
     "planCode": "STARTER",
@@ -308,6 +350,7 @@ Response (`TrialResponse`), which is also what `GET .../trial` returns:
     "endsAt": null,
     "daysRemaining": 45,
     "maxUsers": 5,
+    "maxCases": null,
     "maxStorageBytes": 5368709120,
     "currency": "NPR",
     "monthlyPrice": 2499.00,
@@ -316,151 +359,98 @@ Response (`TrialResponse`), which is also what `GET .../trial` returns:
 }
 ```
 
-Errors you will actually hit:
+- `status` — `TRIAL`, `ACTIVE`, `EXPIRED`, `CANCELLED`.
+- The three limits are **what this firm bought**, not the current plan row. Show these, never re-derive
+  them from `GET /super-admin/plans`.
+- `daysRemaining` is whole days rounded down, floored at 0 — use `trialEndsAt` / `graceEndsAt` for
+  anything a human reads.
 
-| HTTP | `message` | When |
-|---|---|---|
-| 400 | `Firm already has an ongoing trial or subscription; extend it instead` | Firm is currently `TRIAL` or `ACTIVE`. Use extend or convert. |
-| 400 | `Trial length must be between 1 and 365 days` | `days` outside the configured range |
-| 400 | `Plan 'X' is not active` | Trial plan deactivated |
-| 404 | `Plan not found: X` | Wrong `planCode` |
-| 404 | `Firm not found` | Wrong `firmId` |
-| 404 | `No trial or subscription for this firm` | `GET` on a firm that never had a trial |
+### Extend
 
-### Read a firm's subscription
+`PUT /super-admin/firms/{firmId}/extend-trial` → `{ "data": { "additionalDays": 15 } }`
 
-`GET /super-admin/firms/{firmId}/trial`
-
-Same shape as above. `status` is one of:
-
-- `TRIAL` — trial running (or past its end but still consuming grace)
-- `ACTIVE` — on a paid plan
-- `EXPIRED` — ended
-- `CANCELLED` — cancelled
-
-`daysRemaining` is whole days, rounded **down**, and floored at 0 — so it is `0` on the last day (don't
-use it as "still active"; use `status`), and on the very first read after starting a trial it can be one
-lower than `trialDays` because the partial current day is dropped. Use `trialEndsAt` / `graceEndsAt` for
-anything the user reads.
-
-### Extend a trial
-
-`PUT /super-admin/firms/{firmId}/extend-trial`
-
-```json
-{ "data": { "additionalDays": 15 } }
-```
-
-- Adds days **to the current end date** if the trial is still running, otherwise **to today** (so
-  extending an expired trial restarts it).
-- Also accumulates `trialDays` (14 + 15 = 29), which is the total granted, not the remainder.
-- An `EXPIRED` subscription goes back to `TRIAL`.
-- Same validation as the old endpoint: `additionalDays` ≥ 1. `data` is `null` in the response — just
-  re-fetch `GET .../trial` to show the new date.
+Adds to the current end date if the trial is running, otherwise to today. Accumulates `trialDays`
+(total granted). Response `data` is `null` — re-fetch.
 
 ### Convert to a paid plan
 
 `POST /super-admin/firms/{firmId}/subscription/convert`
+→ `{ "data": { "planCode": "PROFESSIONAL", "billingCycle": "YEARLY" } }`
 
-```json
-{ "data": { "planCode": "PROFESSIONAL", "billingCycle": "YEARLY" } }
-```
-
-- `billingCycle` — optional, `MONTHLY` (default) or `YEARLY`, case-insensitive. Anything else is a 400
-  `billingCycle must be MONTHLY or YEARLY`.
-- The plan can be the trial plan (trial → Starter) or a bigger one (trial → Professional/Enterprise).
-  Modules and quota are re-synced either way, so upgrading adds modules immediately.
-- Requires an existing subscription row → 404 if the firm never had a trial.
-
-After converting: `status` becomes `ACTIVE`, `endsAt` is set (today + 1 month or + 1 year), the firm
-becomes `ACTIVE`, and the trial fields are cleared.
-
-> Note: this records the subscription. It does **not** take a payment — billing is separate.
+- Requires an existing subscription (`404` otherwise).
+- `billingCycle`: `MONTHLY` (default) or `YEARLY`.
+- **This is the upgrade path.** It re-snapshots price **and limits** from the new plan, enables every
+  module, re-applies the storage quota, sets `endsAt` (today + 1 month/year) and marks the firm `ACTIVE`.
+  The next create after an upgrade is allowed if the new limit is higher — existing over-limit rows are
+  never deleted or deactivated.
+- It records the subscription only; **it does not take a payment**.
 
 ---
 
-## 6. What a firm user sees, and the grace period
+## 7. Firm-facing data and the grace period
 
-There is **no** "my current plan" endpoint for a firm user yet. The firm-facing data you can use today
-comes from the existing firm/admin payloads:
+There is still **no** `GET /firm/subscription` for firm users. What you have today from the firm payloads:
+`status` (`TRIAL`/`ACTIVE`/`SUSPENDED`/`EXPIRED`), `isTrial`, `trialDays`, `trialExpiresAt`.
 
-- `firmStatus` — `TRIAL`, `ACTIVE`, `SUSPENDED`, `EXPIRED`
-- `isTrial` — boolean
-- `trialDays` — total days granted
-- `trialExpiresAt` — **trial end + grace**, not the trial end
+`firm.trialExpiresAt` is **trial end + grace**, not the trial end. The subscription has the truth:
+`trialEndsAt` ("trial ends 1 Jan") and `graceEndsAt` ("you can still use everything until 4 Jan").
 
-That last one is the trap. The subscription (`GET .../trial`) has the truth:
-
-- `trialEndsAt` — when the trial actually ends
-- `graceEndsAt` — when access stops (end + 3 days grace, configurable)
-
-So: show "Trial ends 1 Jan" from `trialEndsAt`, and "You can still use everything until 4 Jan" from
-`graceEndsAt`. Only use `firm.trialExpiresAt` if that is genuinely what you want to display.
-
-Suspension is a **daily 09:00 job**, not a real-time cutoff:
-
-- The scheduler measures against `firm.trialExpiresAt`, which already includes grace. With the default 3
-  days grace and `TRIAL_WARNING_DAYS` = 3, the "trial expiring" warning therefore goes out on the day
-  the trial ends (not 3 days before it).
-- Once that date has passed, the firm is suspended and its users are blocked on every request.
-
-So the UI cannot assume `daysRemaining === 0` means locked out — the lock lands at the next 09:00 run.
-
-If you build the firm-facing "your plan" screen from the subscription endpoint, remember it is
-`SUPER_ADMIN`-only today; a firm admin needs a new endpoint (`GET /firm/subscription`) before that screen
-can work. Ask for it rather than calling the super-admin path with a firm token.
+Suspension runs as a **daily 09:00 job**, so `daysRemaining === 0` does not mean locked out — the lock
+lands at the next run.
 
 ---
 
-## 7. Screens to build
+## 8. Screens to build
 
-**Pricing page (public)** — `GET /plans`. Cards from `name` / `tagline` / `badge` / `monthlyPrice` /
-`yearlyPrice` / `modules`; "Unlimited" for null limits; monthly-yearly toggle only when `yearlyPrice`
-is not null. No auth, so it can be statically rendered and cached.
+**Pricing page (public)** — `GET /plans`. Cards from `name` / `tagline` / `badge` / prices, the three
+limits with "Unlimited" for `null`, and the shared module list from `/admin/modules/active`. Monthly-yearly
+toggle only when `yearlyPrice` is not null.
 
-**Super Admin → Plans list** — `GET /super-admin/plans`. Show inactive plans too (grey them out) with a
-toggle wired to `PATCH .../status`.
+**Super Admin → Plans list** — `GET /super-admin/plans`, inactive plans greyed out, toggle wired to
+`PATCH .../status`.
 
-**Super Admin → Plan editor** — create via `POST`, edit via `PUT`. Module checkboxes from
-`GET /admin/modules/active` (top-level only), read `moduleIds` from `plan.modules[].moduleId`. Remember:
-PUT replaces the whole plan, so submit every field, and send `moduleIds: []` only when the admin really
-cleared all modules.
+**Super Admin → Plan editor** — create `POST`, edit `PUT`. Three number inputs plus an "Unlimited"
+switch per limit (switch on → send `null`). No module picker. Show a note: "Changes apply to new sales
+only; existing firms keep their snapshot."
 
-**Super Admin → Firm → Trial panel** — `GET .../trial` on open (404 = no trial yet → show the start
-form). Start form: plan dropdown from `GET /super-admin/plans` (active only), days input defaulting to 14
-with the hint "1–365". Extend button with a days field. "Convert to paid" dialog: plan + monthly/yearly.
-After any action, re-fetch — do not compute dates client-side.
+**Super Admin → Create firm** — the form in §5. Plan dropdown from `GET /super-admin/plans` filtered to
+`isActive`, a trial/paid switch, `trialDays` when trial (default 14, hint "1–365"), billing cycle when
+paid. After success, route to the firm and read `GET .../trial` for dates and limits.
+
+**Super Admin → Firm → Trial panel** — `GET .../trial` (404 = no subscription → show the start form),
+extend button, convert dialog. Re-fetch after every action; never compute dates client-side.
+
+**Firm-side limit UX** — seat/case limit banners, upgrade CTA and the exact error messages: see
+[`Limits.md`](./Limits.md).
 
 ---
 
-## 8. Quick end-to-end check (curl)
+## 9. Quick end-to-end check (curl)
 
 ```bash
 BASE=http://localhost:6969/api/v1
-
-# public catalogue, no token
-curl "$BASE/plans"
-
-# super admin token
 SA="Authorization: Bearer <super-admin-token>"
 
-# see the plans + a plan id
-curl -H "$SA" "$BASE/super-admin/plans"
+# public catalogue (no token)
+curl "$BASE/plans"
 
-# 45-day trial on Starter
+# what every plan includes
+curl -H "$SA" "$BASE/admin/modules/active"
+
+# a plan with a case limit
 curl -X POST -H "$SA" -H "Content-Type: application/json" \
-  -d '{"data":{"planCode":"STARTER","days":45}}' \
-  "$BASE/super-admin/firms/<firmId>/trial"
+  -d '{"data":{"code":"TRIAL_FLOW","name":"Trial Flow","monthlyPrice":1000.00,"maxUsers":3,"maxCases":2,"maxStorageBytes":1073741824}}' \
+  "$BASE/super-admin/plans"
 
-# read it back
+# firm on that plan, 14-day trial
+curl -X POST -H "$SA" -H "Content-Type: application/json" \
+  -d '{"data":{"lawFirmCode":"ACHHAM_LAW","name":"Achham Law","adminUsername":"achham_admin","adminEmail":"admin@achhamlaw.com","adminMobileNo":"9812345678","adminPassword":"AdminPass123!","adminFullName":"Bishnu Sharma","isTrial":true,"trialDays":14,"planCode":"TRIAL_FLOW"}}' \
+  "$BASE/super-admin/firms"
+
+# its snapshot
 curl -H "$SA" "$BASE/super-admin/firms/<firmId>/trial"
 
-# add 15 days
-curl -X PUT -H "$SA" -H "Content-Type: application/json" \
-  -d '{"data":{"additionalDays":15}}' \
-  "$BASE/super-admin/firms/<firmId>/extend-trial"
-
-# convert to Professional, yearly
+# upgrade / convert
 curl -X POST -H "$SA" -H "Content-Type: application/json" \
   -d '{"data":{"planCode":"PROFESSIONAL","billingCycle":"YEARLY"}}' \
   "$BASE/super-admin/firms/<firmId>/subscription/convert"
@@ -468,14 +458,13 @@ curl -X POST -H "$SA" -H "Content-Type: application/json" \
 
 ---
 
-## 9. Known gaps — do not build on these yet
+## 10. Known gaps — do not build on these yet
 
-1. **A trial firm can see its modules but actions 403.** New firms get their roles cloned with no
-   permissions, so a trial enables the modules while every `require()`-gated action fails until role
-   permissions are bootstrapped. Backend fix pending; until then, treat a trial as "modules visible,
-   actions limited" and do not demo write flows on a brand-new firm.
-2. **No firm-facing subscription endpoint** (see §6).
-3. **No auto-expiry on the subscription row.** The scheduler suspends the *firm*; the subscription row
-   stays `TRIAL` until someone converts or extends it. Use `GET .../trial` + `graceEndsAt` if you need
-   to know whether the trial is really over.
-4. **No payment.** Converting records the plan and period only.
+1. **No `GET /firm/limits`** (usage vs limit for seats/cases). Derive counts from the list endpoints for
+   now, or ask for the endpoint — see `Limits.md` §6.
+2. **No firm-facing subscription endpoint** (§7).
+3. **No per-firm limit override.** The only way to change a live firm's limits is to convert it to a plan
+   with different numbers.
+4. **No auto-expiry on the subscription row.** The scheduler suspends the *firm*; the row stays `TRIAL`
+   until someone converts or extends. Use `GET .../trial` + `graceEndsAt`.
+5. **No payment.** Converting records the plan and period only.

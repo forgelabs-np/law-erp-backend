@@ -22,6 +22,7 @@ public class TrialResponse {
     private LocalDateTime endsAt;
     private long daysRemaining;
     private Integer maxUsers;
+    private Integer maxCases;
     private Long maxStorageBytes;
     private String currency;
     private BigDecimal monthlyPrice;

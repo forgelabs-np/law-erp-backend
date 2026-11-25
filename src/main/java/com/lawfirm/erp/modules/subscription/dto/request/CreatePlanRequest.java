@@ -9,8 +9,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.UUID;
 
 @Data
 public class CreatePlanRequest {
@@ -44,9 +42,13 @@ public class CreatePlanRequest {
 
     private Boolean vatIncluded;
 
-    /** Null means unlimited staff seats. */
+    /** Null means unlimited staff seats (active staff users, clients excluded). */
     @Min(1)
     private Integer maxUsers;
+
+    /** Null means unlimited cases (active matters; the court cases under a matter never count). */
+    @Min(1)
+    private Integer maxCases;
 
     /** Null means unlimited storage. */
     @Min(1)
@@ -60,7 +62,4 @@ public class CreatePlanRequest {
     private Boolean isPublic;
 
     private Boolean isActive;
-
-    /** Module ids to include in the plan. Unknown ids are rejected rather than silently dropped. */
-    private List<UUID> moduleIds;
 }

@@ -272,7 +272,7 @@ public class DataInitializer implements CommandLineRunner {
 
     /**
      * Seeds the three sellable plans once. Existing plans are never touched, so a Super Admin's edits
-     * (a new price, an extra module, a renamed tier) always survive a restart.
+     * (a new price, a new limit, a renamed tier) always survive a restart.
      */
     private void seedDefaultPlans() {
         seedPlan("STARTER", "Starter", "Your practice, properly organised.", null, 10,
@@ -287,10 +287,10 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     /**
-     * Modules are deliberately not attached here. The module list keeps growing, and a hardcoded set in
-     * this class would silently go stale the moment a module is added. Modules are assigned to a plan by
-     * a Super Admin through PUT /api/v1/super-admin/plans/{id} with ids read from the module API — data,
-     * not code — so a new module becomes attachable without touching this file.
+     * A plan carries no module list: every plan grants every module, so a new module is available to
+     * every firm without touching this file or any plan row. A case limit is deliberately not seeded —
+     * null means unlimited, so existing expectations and the public pricing page stay unchanged until a
+     * Super Admin sets one.
      *
      * <p>Plans that already exist are left alone, so a Super Admin's edits always survive a restart.
      */

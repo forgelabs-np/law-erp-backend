@@ -6,9 +6,8 @@ import com.lawfirm.erp.common.exception.ResourceNotFoundException;
 import com.lawfirm.erp.common.service.SystemConfigService;
 import com.lawfirm.erp.common.storage.StorageQuotaService;
 import com.lawfirm.erp.firm.entity.Firm;
-import com.lawfirm.erp.firm.entity.FirmModule;
-import com.lawfirm.erp.firm.repository.FirmModuleRepository;
 import com.lawfirm.erp.firm.repository.FirmRepository;
+import com.lawfirm.erp.firm.service.FirmModuleService;
 import com.lawfirm.erp.firm.service.FirmService;
 import com.lawfirm.erp.modules.audit.service.AuditService;
 import com.lawfirm.erp.modules.subscription.dto.request.ConvertSubscriptionRequest;
@@ -16,11 +15,9 @@ import com.lawfirm.erp.modules.subscription.dto.request.StartTrialRequest;
 import com.lawfirm.erp.modules.subscription.dto.response.TrialResponse;
 import com.lawfirm.erp.modules.subscription.entity.FirmSubscription;
 import com.lawfirm.erp.modules.subscription.entity.Plan;
-import com.lawfirm.erp.modules.subscription.entity.PlanModule;
 import com.lawfirm.erp.modules.subscription.entity.SubscriptionStatus;
 import com.lawfirm.erp.modules.subscription.repository.FirmSubscriptionRepository;
 import com.lawfirm.erp.modules.subscription.repository.PlanRepository;
-import com.lawfirm.erp.rbac.entity.Module;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,8 +29,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,7 +53,7 @@ class SubscriptionServiceImplTest {
     @Mock private FirmRepository firmRepository;
     @Mock private PlanRepository planRepository;
     @Mock private FirmSubscriptionRepository subscriptionRepository;
-    @Mock private FirmModuleRepository firmModuleRepository;
+    @Mock private FirmModuleService firmModuleService;
     @Mock private StorageQuotaService storageQuotaService;
     @Mock private SystemConfigService systemConfigService;
     @Mock private FirmService firmService;
@@ -68,36 +63,28 @@ class SubscriptionServiceImplTest {
 
     private Firm firm;
     private Plan plan;
-    private Module module;
 
     @BeforeEach
     void setUp() {
         firm = Firm.builder().lawFirmCode("FIRM1").name("Firm One").build();
         firm.setId(FIRM_ID);
 
-        module = Module.builder().code("CASE_MANAGEMENT").name("Case Management").build();
-        module.setId(UUID.randomUUID());
-
-        PlanModule planModule = PlanModule.builder().module(module).build();
         plan = Plan.builder()
                 .code("STARTER")
                 .name("Starter")
                 .currency("NPR")
                 .monthlyPrice(new BigDecimal("2499.00"))
                 .maxUsers(10)
+                .maxCases(40)
                 .build();
         plan.setId(UUID.randomUUID());
         plan.setActive(true);
-        plan.setModules(new ArrayList<>(List.of(planModule)));
 
         lenient().when(firmRepository.findById(FIRM_ID)).thenReturn(Optional.of(firm));
         lenient().when(planRepository.findByCode("STARTER")).thenReturn(Optional.of(plan));
         lenient().when(subscriptionRepository.save(any(FirmSubscription.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(subscriptionRepository.findByFirmId(FIRM_ID)).thenReturn(Optional.empty());
-        lenient().when(firmModuleRepository.findByFirmId(FIRM_ID)).thenReturn(List.of());
-        lenient().when(firmModuleRepository.save(any(FirmModule.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(firmRepository.save(any(Firm.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(systemConfigService.trialDefaultDays()).thenReturn(14);
@@ -180,13 +167,13 @@ class SubscriptionServiceImplTest {
     }
 
     @Test
-    void startTrialAppliesThePlansModulesAndUnlimitedQuota() {
+    void startTrialEnablesEveryModuleAndAppliesUnlimitedQuota() {
         StartTrialRequest request = new StartTrialRequest();
         request.setDays(30);
 
         subscriptionService.startTrial(FIRM_ID, request);
 
-        verify(firmModuleRepository).save(any(FirmModule.class));
+        verify(firmModuleService).enableAllForFirm(FIRM_ID, true);
         verify(storageQuotaService).setQuota(eq(FIRM_ID), eq(StorageQuotaService.UNLIMITED));
     }
 
@@ -197,6 +184,19 @@ class SubscriptionServiceImplTest {
         subscriptionService.startTrial(FIRM_ID, new StartTrialRequest());
 
         verify(storageQuotaService).setQuota(FIRM_ID, 25L * 1024 * 1024 * 1024);
+    }
+
+    @Test
+    void startTrialSnapshotsTheLimitTriplet() {
+        plan.setMaxUsers(15);
+        plan.setMaxCases(60);
+        plan.setMaxStorageBytes(25L * 1024 * 1024 * 1024);
+
+        TrialResponse response = subscriptionService.startTrial(FIRM_ID, new StartTrialRequest());
+
+        assertEquals(15, response.getMaxUsers());
+        assertEquals(60, response.getMaxCases());
+        assertEquals(25L * 1024 * 1024 * 1024, response.getMaxStorageBytes());
     }
 
     @Test
@@ -244,6 +244,9 @@ class SubscriptionServiceImplTest {
         assertNull(firm.getTrialExpiresAt());
         assertNotNull(trial.getEndsAt());
         assertTrue(trial.getEndsAt().isAfter(LocalDateTime.now()));
+        assertEquals(10, trial.getMaxUsers(), "converting refreshes the snapshot from the sold plan");
+        assertEquals(40, trial.getMaxCases());
+        verify(firmModuleService).enableAllForFirm(FIRM_ID, false);
         verify(auditService).log(eq(com.lawfirm.erp.common.enums.AuditAction.SUBSCRIPTION_ACTIVATED),
                 any(), any(), any());
     }
@@ -280,10 +283,9 @@ class SubscriptionServiceImplTest {
 
     @Test
     void extendingMovesBothTheSubscriptionAndTheFirmDates() {
-        Firm firmOnTrial = firm;
-        firmOnTrial.setIsTrial(true);
-        firmOnTrial.setStatus(FirmStatus.TRIAL);
-        firmOnTrial.setTrialExpiresAt(LocalDateTime.now().plusDays(4));
+        firm.setIsTrial(true);
+        firm.setStatus(FirmStatus.TRIAL);
+        firm.setTrialExpiresAt(LocalDateTime.now().plusDays(4));
 
         FirmSubscription trial = FirmSubscription.builder()
                 .firm(firm)

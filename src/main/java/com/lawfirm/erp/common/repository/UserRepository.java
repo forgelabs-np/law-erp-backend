@@ -170,6 +170,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("SELECT COUNT(u) FROM User u WHERE u.firm.id = :firmId AND u.active = true")
     long countActiveByFirmId(@Param("firmId") UUID firmId);
 
+    /**
+     * Seats consumed by a plan: active staff users of the firm (the firm admin included), clients
+     * excluded. Deactivating a user frees the seat without deleting anything.
+     */
+    @Query("SELECT COUNT(u) FROM User u WHERE u.firm.id = :firmId AND u.active = true " +
+           "AND u.userType <> :excluded")
+    long countActiveStaffByFirmId(@Param("firmId") UUID firmId, @Param("excluded") UserType excluded);
+
     @Query("SELECT COUNT(u) FROM User u WHERE u.firm.id = :firmId AND u.role.roleCode = :roleCode")
     long countByFirmIdAndRoleCode(@Param("firmId") UUID firmId, @Param("roleCode") String roleCode);
 

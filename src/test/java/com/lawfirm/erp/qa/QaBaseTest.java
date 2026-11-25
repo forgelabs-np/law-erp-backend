@@ -73,6 +73,13 @@ public abstract class QaBaseTest extends BaseIntegrationTest {
         return Arrays.stream(codes).map(this::permId).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
+    /** Permission codes held by the platform's system role — what a firm clone starts with. */
+    protected Set<String> systemPermCodes(String roleCode) {
+        Role systemRole = getSystemRole(roleCode);
+        return rolePermissionRepository.findPermissionsByRoleId(systemRole.getId())
+                .stream().map(Permission::getCode).collect(Collectors.toSet());
+    }
+
     protected Set<String> permCodes(UUID roleId) {
         return rolePermissionRepository.findPermissionsByRoleId(roleId).stream()
                 .map(Permission::getCode).collect(Collectors.toSet());

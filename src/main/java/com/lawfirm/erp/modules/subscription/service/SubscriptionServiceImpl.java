@@ -8,9 +8,8 @@ import com.lawfirm.erp.common.exception.ResourceNotFoundException;
 import com.lawfirm.erp.common.service.SystemConfigService;
 import com.lawfirm.erp.common.storage.StorageQuotaService;
 import com.lawfirm.erp.firm.entity.Firm;
-import com.lawfirm.erp.firm.entity.FirmModule;
-import com.lawfirm.erp.firm.repository.FirmModuleRepository;
 import com.lawfirm.erp.firm.repository.FirmRepository;
+import com.lawfirm.erp.firm.service.FirmModuleService;
 import com.lawfirm.erp.firm.service.FirmService;
 import com.lawfirm.erp.modules.audit.service.AuditService;
 import com.lawfirm.erp.modules.subscription.dto.request.ConvertSubscriptionRequest;
@@ -18,11 +17,9 @@ import com.lawfirm.erp.modules.subscription.dto.request.StartTrialRequest;
 import com.lawfirm.erp.modules.subscription.dto.response.TrialResponse;
 import com.lawfirm.erp.modules.subscription.entity.FirmSubscription;
 import com.lawfirm.erp.modules.subscription.entity.Plan;
-import com.lawfirm.erp.modules.subscription.entity.PlanModule;
 import com.lawfirm.erp.modules.subscription.entity.SubscriptionStatus;
 import com.lawfirm.erp.modules.subscription.repository.FirmSubscriptionRepository;
 import com.lawfirm.erp.modules.subscription.repository.PlanRepository;
-import com.lawfirm.erp.rbac.entity.Module;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,9 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -44,7 +38,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     private final FirmRepository firmRepository;
     private final PlanRepository planRepository;
     private final FirmSubscriptionRepository subscriptionRepository;
-    private final FirmModuleRepository firmModuleRepository;
+    private final FirmModuleService firmModuleService;
     private final StorageQuotaService storageQuotaService;
     private final SystemConfigService systemConfigService;
     private final FirmService firmService;
@@ -72,12 +66,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         FirmSubscription subscription = existing != null
                 ? existing
                 : FirmSubscription.builder().firm(firm).build();
-        subscription.setPlan(plan);
-        subscription.setPlanCode(plan.getCode());
+        subscription.snapshotFrom(plan);
         subscription.setStatus(SubscriptionStatus.TRIAL);
-        subscription.setCurrency(plan.getCurrency());
-        subscription.setMonthlyPrice(plan.getMonthlyPrice());
-        subscription.setYearlyPrice(plan.getYearlyPrice());
         subscription.setTrialDays(days);
         subscription.setTrialStartedAt(now);
         subscription.setTrialEndsAt(trialEndsAt);
@@ -140,12 +130,8 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         boolean yearly = isYearly(request.getBillingCycle());
 
         LocalDateTime now = LocalDateTime.now();
-        subscription.setPlan(plan);
-        subscription.setPlanCode(plan.getCode());
+        subscription.snapshotFrom(plan);
         subscription.setStatus(SubscriptionStatus.ACTIVE);
-        subscription.setCurrency(plan.getCurrency());
-        subscription.setMonthlyPrice(plan.getMonthlyPrice());
-        subscription.setYearlyPrice(plan.getYearlyPrice());
         subscription.setStartedAt(now);
         subscription.setEndsAt(yearly ? now.plusYears(1) : now.plusMonths(1));
         subscription.setCancelledAt(null);
@@ -167,63 +153,19 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return toResponse(firm, subscription);
     }
 
+    /**
+     * Grants the firm everything a plan grants: every module it currently has, and its storage quota.
+     * Modules are no longer a commercial dimension, so the plan never narrows the module set — a firm
+     * that was sold a bigger plan keeps its modules and the Super Admin can still switch one off by hand.
+     */
     private void applyEntitlements(Firm firm, Plan plan, boolean trial) {
-        LocalDateTime now = LocalDateTime.now();
-
-        Map<UUID, FirmModule> existing = new HashMap<>();
-        for (FirmModule row : firmModuleRepository.findByFirmId(firm.getId())) {
-            existing.put(row.getModule().getId(), row);
-        }
-
-        Map<UUID, Module> included = new LinkedHashMap<>();
-        for (PlanModule planModule : plan.getModules()) {
-            collectSubtree(planModule.getModule(), included);
-        }
-
-        for (Module module : included.values()) {
-            FirmModule row = existing.get(module.getId());
-            if (row == null) {
-                row = FirmModule.builder()
-                        .firm(firm)
-                        .module(module)
-                        .isEnabled(true)
-                        .enabledAt(now)
-                        .isTrial(trial)
-                        .build();
-            } else {
-                if (!Boolean.TRUE.equals(row.getIsEnabled())) {
-                    row.setEnabledAt(now);
-                }
-                row.setIsEnabled(true);
-                row.setIsTrial(trial);
-                row.setExpiresAt(null);
-            }
-            firmModuleRepository.save(row);
-        }
-
-        for (FirmModule row : existing.values()) {
-            if (!included.containsKey(row.getModule().getId())
-                    && Boolean.TRUE.equals(row.getIsEnabled())) {
-                row.setIsEnabled(false);
-                row.setExpiresAt(null);
-                firmModuleRepository.save(row);
-            }
-        }
-
-        long quota = plan.getMaxStorageBytes() == null ? StorageQuotaService.UNLIMITED : plan.getMaxStorageBytes();
-        storageQuotaService.setQuota(firm.getId(), quota);
+        firmModuleService.enableAllForFirm(firm.getId(), trial);
+        storageQuotaService.setQuota(firm.getId(), storageQuota(plan));
     }
 
-    private void collectSubtree(Module module, Map<UUID, Module> collected) {
-        if (module == null || collected.containsKey(module.getId())) {
-            return;
-        }
-        collected.put(module.getId(), module);
-        if (module.getSubModules() != null) {
-            for (Module child : module.getSubModules()) {
-                collectSubtree(child, collected);
-            }
-        }
+    /** Null in the plan means unlimited; the quota service spells unlimited as 0, never the 5 GiB default. */
+    private static long storageQuota(Plan plan) {
+        return plan.getMaxStorageBytes() == null ? StorageQuotaService.UNLIMITED : plan.getMaxStorageBytes();
     }
 
     private int resolveTrialDays(Integer requested) {
@@ -265,7 +207,6 @@ public class SubscriptionServiceImpl implements SubscriptionService {
     }
 
     private TrialResponse toResponse(Firm firm, FirmSubscription subscription) {
-        Plan plan = subscription.getPlan();
         LocalDateTime trialEndsAt = subscription.getTrialEndsAt();
         LocalDateTime graceEndsAt = trialEndsAt == null
                 ? null
@@ -277,7 +218,7 @@ public class SubscriptionServiceImpl implements SubscriptionService {
         return TrialResponse.builder()
                 .firmId(firm.getId())
                 .planCode(subscription.getPlanCode())
-                .planName(plan == null ? null : plan.getName())
+                .planName(subscription.getPlan() == null ? null : subscription.getPlan().getName())
                 .status(subscription.getStatus())
                 .trialDays(subscription.getTrialDays())
                 .trialStartedAt(subscription.getTrialStartedAt())
@@ -285,8 +226,10 @@ public class SubscriptionServiceImpl implements SubscriptionService {
                 .graceEndsAt(graceEndsAt)
                 .endsAt(subscription.getEndsAt())
                 .daysRemaining(daysRemaining)
-                .maxUsers(plan == null ? null : plan.getMaxUsers())
-                .maxStorageBytes(plan == null ? null : plan.getMaxStorageBytes())
+                // Snapshotted at sale time: a later plan edit must not move an existing firm's limits.
+                .maxUsers(subscription.getMaxUsers())
+                .maxCases(subscription.getMaxCases())
+                .maxStorageBytes(subscription.getMaxStorageBytes())
                 .currency(subscription.getCurrency())
                 .monthlyPrice(subscription.getMonthlyPrice())
                 .yearlyPrice(subscription.getYearlyPrice())

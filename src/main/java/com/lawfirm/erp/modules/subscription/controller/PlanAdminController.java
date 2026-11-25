@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/super-admin/plans")
 @RequiredArgsConstructor
-@Tag(name = "Super Admin - Plans", description = "Create and maintain subscription plans (prices, seats, storage, modules)")
+@Tag(name = "Super Admin - Plans", description = "Create and maintain subscription plans (prices, seats, cases, storage)")
 @PreAuthorize("hasRole('SUPER_ADMIN')")
 public class PlanAdminController {
 

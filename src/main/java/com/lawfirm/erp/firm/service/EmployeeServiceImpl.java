@@ -22,6 +22,7 @@ import com.lawfirm.erp.firm.repository.EmployeeProfileRepository;
 import com.lawfirm.erp.firm.repository.FirmRepository;
 import com.lawfirm.erp.modules.audit.service.AuditService;
 import com.lawfirm.erp.modules.email.service.EmailService;
+import com.lawfirm.erp.modules.subscription.service.FirmLimits;
 import com.lawfirm.erp.rbac.entity.Role;
 import com.lawfirm.erp.rbac.entity.UserRole;
 import com.lawfirm.erp.rbac.repository.RoleRepository;
@@ -53,6 +54,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final RoleRepository roleRepository;
     private final UserRoleRepository userRoleRepository;
     private final EmployeeProfileRepository employeeProfileRepository;
+    private final FirmLimits firmLimits;
     private final PasswordEncoder passwordEncoder;
     private final CurrentUserResolver currentUserResolver;
     private final PermissionEvaluator permissionEvaluator;
@@ -64,6 +66,8 @@ public class EmployeeServiceImpl implements EmployeeService {
         UUID firmId = getCurrentFirmId();
         Firm firm = firmRepository.findById(firmId)
                 .orElseThrow(() -> new ResourceNotFoundException("Firm not found"));
+
+        firmLimits.assertCanAddEmployee(firmId);
 
         validateUniqueness(firmId, request.getEmail(), request.getMobileNo());
 

@@ -100,8 +100,8 @@ class FirmAdminE2ETest extends BaseIntegrationTest {
 
     @Test
     @Order(2)
-    @DisplayName("FIRM_ADMIN starts with 0 permissions, ceiling comes from system FIRM_ADMIN")
-    void firmAdminStartsWithEmptyPermissions() throws Exception {
+    @DisplayName("FIRM_ADMIN is cloned with the system role's permissions so a new firm works on day one")
+    void firmAdminStartsWithSystemPermissions() throws Exception {
         setupFirmWithAdmin();
 
         MvcResult result = authGet(firmToken, "/api/v1/firm/roles/" + firmAdminRole.getId() + "/permissions");
@@ -111,14 +111,21 @@ class FirmAdminE2ETest extends BaseIntegrationTest {
         JsonNode current = data.path("currentPermissions");
         JsonNode available = data.path("availablePermissions");
 
-        Assertions.assertTrue(current.isArray() && current.size() == 0,
-                "FIRM_ADMIN should start with 0 permissions, got: " + current.size());
-        Assertions.assertTrue(available.isArray() && available.size() > 0,
-                "FIRM_ADMIN ceiling should show system role permissions as available");
-
         Role systemFirmAdmin = getSystemRole("FIRM_ADMIN");
         Set<String> systemPermCodes = rolePermissionRepository.findPermissionsByRoleId(systemFirmAdmin.getId())
                 .stream().map(Permission::getCode).collect(Collectors.toSet());
+
+        Assertions.assertTrue(current.isArray() && current.size() == systemPermCodes.size(),
+                "FIRM_ADMIN must be cloned with the system role's permissions, got: " + current.size());
+        Assertions.assertTrue(available.isArray() && available.size() > 0,
+                "FIRM_ADMIN ceiling should show system role permissions as available");
+
+        Set<String> currentCodes = new HashSet<>();
+        for (JsonNode p : current) {
+            currentCodes.add(p.path("code").asText());
+        }
+        Assertions.assertEquals(systemPermCodes, currentCodes,
+                "the clone must start as a working copy of the system role");
 
         for (JsonNode p : available) {
             Assertions.assertTrue(systemPermCodes.contains(p.path("code").asText()),
@@ -175,8 +182,11 @@ class FirmAdminE2ETest extends BaseIntegrationTest {
         JsonNode current = data.path("currentPermissions");
         JsonNode advocateAvailable = data.path("availablePermissions");
 
-        Assertions.assertTrue(current.isArray() && current.size() == 0,
-                "ADVOCATE should start with 0 permissions");
+        Set<String> systemAdvocateCodes = rolePermissionRepository
+                .findPermissionsByRoleId(getSystemRole("ADVOCATE").getId())
+                .stream().map(Permission::getCode).collect(Collectors.toSet());
+        Assertions.assertTrue(current.isArray() && current.size() == systemAdvocateCodes.size(),
+                "ADVOCATE must be cloned with the system role's permissions, got: " + current.size());
 
         Set<String> advocateAvailableCodes = new HashSet<>();
         for (JsonNode p : advocateAvailable) {

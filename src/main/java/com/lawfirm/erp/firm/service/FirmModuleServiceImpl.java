@@ -92,6 +92,39 @@ public class FirmModuleServiceImpl implements FirmModuleService {
         return toResponse(target);
     }
 
+    /**
+     * Enables every active module, leaving rows the Super Admin disabled to be re-enabled — creation and
+     * subscription changes are the moments a firm is meant to get everything its plan grants.
+     */
+    @Transactional
+    public void enableAllForFirm(UUID firmId, boolean trial) {
+        Firm firm = firmRepository.findById(firmId)
+                .orElseThrow(() -> new ResourceNotFoundException("Firm not found"));
+
+        Map<UUID, FirmModule> existing =
+                ModuleAccessResolver.indexByModuleId(firmModuleRepository.findByFirmId(firmId));
+        LocalDateTime now = LocalDateTime.now();
+
+        for (Module module : moduleRepository.findActiveModules()) {
+            FirmModule row = existing.get(module.getId());
+            if (row == null) {
+                row = FirmModule.builder()
+                        .firm(firm)
+                        .module(module)
+                        .build();
+            }
+            row.setIsEnabled(true);
+            if (row.getEnabledAt() == null) {
+                row.setEnabledAt(now);
+            }
+            row.setExpiresAt(null);
+            row.setIsTrial(trial);
+            firmModuleRepository.save(row);
+        }
+
+        log.info("Enabled all modules for firm {} (trial: {})", firm.getLawFirmCode(), trial);
+    }
+
     private void collectSubtree(Module module, List<Module> collected) {
         collected.add(module);
         if (module.getSubModules() != null) {

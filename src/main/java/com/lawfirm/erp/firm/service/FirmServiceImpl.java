@@ -2,7 +2,13 @@ package com.lawfirm.erp.firm.service;
 
 import com.lawfirm.erp.common.constant.RoleCode;
 import com.lawfirm.erp.common.service.SystemConfigService;
+import com.lawfirm.erp.common.storage.StorageQuotaService;
 import com.lawfirm.erp.modules.audit.service.AuditService;
+import com.lawfirm.erp.modules.subscription.entity.FirmSubscription;
+import com.lawfirm.erp.modules.subscription.entity.Plan;
+import com.lawfirm.erp.modules.subscription.entity.SubscriptionStatus;
+import com.lawfirm.erp.modules.subscription.repository.FirmSubscriptionRepository;
+import com.lawfirm.erp.modules.subscription.repository.PlanRepository;
 import com.lawfirm.erp.modules.email.service.EmailService;
 import com.lawfirm.erp.common.enums.AuditAction;
 import com.lawfirm.erp.common.enums.AuditEntity;
@@ -20,6 +26,7 @@ import com.lawfirm.erp.entity.User;
 import com.lawfirm.erp.firm.entity.Firm;
 import com.lawfirm.erp.firm.repository.FirmRepository;
 import com.lawfirm.erp.rbac.entity.Role;
+import com.lawfirm.erp.rbac.entity.RolePermission;
 import com.lawfirm.erp.rbac.entity.UserRole;
 import com.lawfirm.erp.rbac.repository.RoleRepository;
 import com.lawfirm.erp.rbac.repository.UserRoleRepository;
@@ -48,6 +55,10 @@ public class FirmServiceImpl implements FirmService {
     private final AuditService auditService;
     private final EmailService emailService;
     private final SystemConfigService systemConfigService;
+    private final PlanRepository planRepository;
+    private final FirmSubscriptionRepository subscriptionRepository;
+    private final FirmModuleService firmModuleService;
+    private final StorageQuotaService storageQuotaService;
 
     @Transactional
     public FirmCreationResponse createFirm(CreateFirmRequest request) {
@@ -67,6 +78,11 @@ public class FirmServiceImpl implements FirmService {
         }
 
         boolean isTrial = Boolean.TRUE.equals(request.getIsTrial());
+        Plan plan = resolvePlanForNewFirm(request.getPlanCode(), isTrial);
+        boolean yearly = isYearlyBilling(request.getBillingCycle());
+        int trialDays = isTrial ? resolveTrialDays(request.getTrialDays()) : 0;
+        LocalDateTime now = LocalDateTime.now();
+
         Firm firm = Firm.builder()
                 .lawFirmCode(firmCode)
                 .name(request.getName())
@@ -80,15 +96,33 @@ public class FirmServiceImpl implements FirmService {
                 .build();
 
         if (isTrial) {
-            int trialDays = request.getTrialDays() != null && request.getTrialDays() > 0
-                    ? request.getTrialDays()
-                    : systemConfigService.trialDefaultDays();
             firm.setTrialDays(trialDays);
-            firm.setTrialStartedAt(LocalDateTime.now());
-            firm.setTrialExpiresAt(LocalDateTime.now().plusDays(trialDays));
+            firm.setTrialStartedAt(now);
+            // Same grace window as POST /firms/{id}/trial, so both entry points agree on expiry.
+            firm.setTrialExpiresAt(now.plusDays(trialDays).plusDays(systemConfigService.trialGraceDays()));
         }
         firm = firmRepository.save(firm);
         log.info("Firm created: {}", firm.getLawFirmCode());
+
+        if (plan != null) {
+            FirmSubscription subscription = FirmSubscription.builder()
+                    .firm(firm)
+                    .status(isTrial ? SubscriptionStatus.TRIAL : SubscriptionStatus.ACTIVE)
+                    .startedAt(now)
+                    .endsAt(isTrial ? null : (yearly ? now.plusYears(1) : now.plusMonths(1)))
+                    .trialDays(isTrial ? trialDays : null)
+                    .trialStartedAt(isTrial ? now : null)
+                    .trialEndsAt(isTrial ? now.plusDays(trialDays) : null)
+                    .build();
+            subscription.snapshotFrom(plan);
+            subscriptionRepository.save(subscription);
+
+            // Every plan grants every module; the plan only decides limits and quota.
+            firmModuleService.enableAllForFirm(firm.getId(), isTrial);
+            storageQuotaService.setQuota(firm.getId(), plan.getMaxStorageBytes() == null
+                    ? StorageQuotaService.UNLIMITED
+                    : plan.getMaxStorageBytes());
+        }
 
         // FIX: previously FIRM_ADMIN was skipped here, then looked up below -> 404
         cloneSystemRolesForFirm(firm);
@@ -410,10 +444,65 @@ public class FirmServiceImpl implements FirmService {
             firmRole.setIsSystem(false);
             firmRole.setApplicableTo(systemRole.getApplicableTo());
             firmRole.setActive(true);
-            firmRole = roleRepository.save(firmRole);
 
-            log.info("Cloned role '{}' for firm '{}' (no permissions — SA assigns via override)",
-                    systemRole.getRoleCode(), firm.getLawFirmCode());
+            // A cloned role without permissions is a role that can do nothing: the firm would get every
+            // module and still 403 on every permission-gated action. Copying the system role's grants is
+            // what makes a new or trial firm usable on day one; the SA can still override per firm.
+            //
+            // CLIENT is the exception: the portal authorises by role plus own-record scope, so it needs no
+            // staff permission codes — and granting them would open firm-side endpoints (projects, for one)
+            // that check the same codes without a client-scope guard.
+            if (!RoleCode.CLIENT.equals(systemRole.getRoleCode())) {
+                for (RolePermission systemPermission : systemRole.getPermissions()) {
+                    RolePermission copy = RolePermission.builder()
+                            .role(firmRole)
+                            .permission(systemPermission.getPermission())
+                            .build();
+                    copy.setActive(systemPermission.isActive());
+                    firmRole.getPermissions().add(copy);
+                }
+            }
+            roleRepository.save(firmRole);
+
+            log.info("Cloned role '{}' for firm '{}' with {} permission(s)",
+                    systemRole.getRoleCode(), firm.getLawFirmCode(), firmRole.getPermissions().size());
         }
+    }
+
+    private Plan resolvePlanForNewFirm(String planCode, boolean isTrial) {
+        String code = planCode == null || planCode.isBlank()
+                ? (isTrial ? systemConfigService.trialPlanCode() : null)
+                : planCode.trim().toUpperCase();
+        if (code == null) {
+            return null;
+        }
+
+        Plan plan = planRepository.findByCode(code)
+                .orElseThrow(() -> new ResourceNotFoundException("Plan not found: " + code));
+        if (!plan.isActive()) {
+            throw new BusinessRuleException("Plan '" + plan.getCode() + "' is not active");
+        }
+        return plan;
+    }
+
+    private boolean isYearlyBilling(String billingCycle) {
+        if (billingCycle == null || billingCycle.isBlank()) {
+            return false;
+        }
+        if (!billingCycle.equalsIgnoreCase("MONTHLY") && !billingCycle.equalsIgnoreCase("YEARLY")) {
+            throw new BusinessRuleException("billingCycle must be MONTHLY or YEARLY");
+        }
+        return billingCycle.equalsIgnoreCase("YEARLY");
+    }
+
+    private int resolveTrialDays(Integer requested) {
+        int days = requested != null && requested > 0 ? requested : systemConfigService.trialDefaultDays();
+        int min = systemConfigService.trialMinDays();
+        int max = systemConfigService.trialMaxDays();
+        if (days < min || days > max) {
+            throw new BusinessRuleException(
+                    "Trial length must be between " + min + " and " + max + " days");
+        }
+        return days;
     }
 }

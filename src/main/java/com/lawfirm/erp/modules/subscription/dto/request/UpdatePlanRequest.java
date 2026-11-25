@@ -8,13 +8,11 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.UUID;
 
 /**
  * PUT body — a full replacement of the plan's editable fields. Fields that are nullable by design
- * (tagline, description, yearlyPrice, maxUsers, maxStorageBytes, badge) are cleared by sending null,
- * which is why this is a replace and not a patch.
+ * (tagline, description, yearlyPrice, maxUsers, maxCases, maxStorageBytes, badge) are cleared by sending
+ * null, which is why this is a replace and not a patch.
  *
  * <p>{@code code} is intentionally absent: it is immutable after creation.
  */
@@ -46,6 +44,9 @@ public class UpdatePlanRequest {
     private Integer maxUsers;
 
     @Min(1)
+    private Integer maxCases;
+
+    @Min(1)
     private Long maxStorageBytes;
 
     @Size(max = 40)
@@ -56,7 +57,4 @@ public class UpdatePlanRequest {
     private Boolean isPublic;
 
     private Boolean isActive;
-
-    /** Replaces the whole module set. Null leaves the current modules untouched. */
-    private List<UUID> moduleIds;
 }

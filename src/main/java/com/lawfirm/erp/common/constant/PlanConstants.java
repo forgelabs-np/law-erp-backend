@@ -7,9 +7,9 @@ public final class PlanConstants {
 
     public static final String CREATE_PLAN_SUMMARY = "Create a subscription plan";
     public static final String CREATE_PLAN_DESCRIPTION =
-            "Creates a sellable plan. Every commercial value — monthly price, yearly price, VAT treatment, "
-                    + "seat limit, storage limit, trial length and the included modules — is stored as data, "
-                    + "so it can be changed later without a release. 'code' is immutable after creation.";
+            "Creates a sellable plan. A plan sells three limits only — active seats, active cases and "
+                    + "storage — plus its prices: every plan grants every module, so modules are not part of a "
+                    + "plan. 'code' is immutable after creation.";
 
     public static final String GET_ALL_PLANS_SUMMARY = "Get all plans (Super Admin)";
     public static final String GET_ALL_PLANS_DESCRIPTION =
@@ -20,8 +20,9 @@ public final class PlanConstants {
     public static final String UPDATE_PLAN_SUMMARY = "Update a plan (full replace)";
     public static final String UPDATE_PLAN_DESCRIPTION =
             "Replaces the plan's editable fields. Nullable fields (tagline, description, yearlyPrice, "
-                    + "maxUsers, maxStorageBytes, badge) are cleared by sending null. 'code' cannot be changed. "
-                    + "Sending moduleIds replaces the whole module set; omitting it leaves the modules untouched.";
+                    + "maxUsers, maxCases, maxStorageBytes, badge) are cleared by sending null; null means "
+                    + "unlimited. 'code' cannot be changed. Limits are snapshotted onto each firm at sale time, "
+                    + "so editing a plan never retroactively changes an existing firm.";
 
     public static final String SET_PLAN_STATUS_SUMMARY = "Activate or deactivate a plan";
     public static final String SET_PLAN_STATUS_DESCRIPTION =
@@ -30,7 +31,8 @@ public final class PlanConstants {
 
     public static final String DELETE_PLAN_SUMMARY = "Delete a plan";
     public static final String DELETE_PLAN_DESCRIPTION =
-            "Permanently removes the plan and its module links. Prefer deactivating a plan that has been sold.";
+            "Permanently removes the plan. Prefer deactivating a plan that has been sold — a firm whose plan "
+                    + "row is gone loses its price reference, though its snapshotted limits keep working.";
 
     public static final String GET_PUBLIC_PLANS_SUMMARY = "Get the public plan catalogue";
     public static final String GET_PUBLIC_PLANS_DESCRIPTION =

@@ -15,4 +15,7 @@ public interface FirmSubscriptionRepository extends JpaRepository<FirmSubscripti
     Optional<FirmSubscription> findByFirmId(UUID firmId);
 
     List<FirmSubscription> findByStatus(SubscriptionStatus status);
+
+    /** A sold plan cannot be deleted: firms keep a snapshot of it and the FK keeps the row alive. */
+    boolean existsByPlanId(UUID planId);
 }

@@ -49,5 +49,19 @@ public class CreateFirmRequest {
 
     private Boolean isTrial = false;
 
+    /** Only used when {@link #isTrial} is true. Null or absent means the platform default. */
     private Integer trialDays;
+
+    /**
+     * The plan the firm buys. A plan carries only limits — active seats, active cases and storage — so
+     * every plan grants every module.
+     *
+     * <p>On a trial this is optional: absent means the platform's configured trial plan. On a paid firm
+     * it is also optional, and omitting it creates the firm with no subscription (unlimited limits) — the
+     * legacy behaviour, useful for internal or unbilled firms.
+     */
+    private String planCode;
+
+    /** MONTHLY (default) or YEARLY. Only meaningful when a plan is supplied. */
+    private String billingCycle;
 }

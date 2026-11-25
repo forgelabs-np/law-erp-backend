@@ -55,6 +55,20 @@ public class FirmSubscription extends AuditableEntity {
     @Column(name = "yearly_price", precision = 12, scale = 2)
     private BigDecimal yearlyPrice;
 
+    /**
+     * Limits snapshotted from the plan at sale time. Null means unlimited in all three; they are kept
+     * here (and not read live from the plan) so that editing a plan never retroactively changes what an
+     * existing firm was sold.
+     */
+    @Column(name = "max_users")
+    private Integer maxUsers;
+
+    @Column(name = "max_cases")
+    private Integer maxCases;
+
+    @Column(name = "max_storage_bytes")
+    private Long maxStorageBytes;
+
     @Column(name = "trial_days")
     private Integer trialDays;
 
@@ -72,4 +86,20 @@ public class FirmSubscription extends AuditableEntity {
 
     @Column(name = "cancelled_at")
     private LocalDateTime cancelledAt;
+
+    /**
+     * Copies everything the firm is buying from the plan: identity, money and the three limits. Call it
+     * whenever a subscription is created or its plan is changed — never read limits live from the plan,
+     * or a catalogue edit silently re-prices existing firms.
+     */
+    public void snapshotFrom(Plan plan) {
+        this.plan = plan;
+        this.planCode = plan.getCode();
+        this.currency = plan.getCurrency();
+        this.monthlyPrice = plan.getMonthlyPrice();
+        this.yearlyPrice = plan.getYearlyPrice();
+        this.maxUsers = plan.getMaxUsers();
+        this.maxCases = plan.getMaxCases();
+        this.maxStorageBytes = plan.getMaxStorageBytes();
+    }
 }

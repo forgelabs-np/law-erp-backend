@@ -94,16 +94,24 @@ class SimplifiedRbacE2ETest extends BaseIntegrationTest {
         String firmId = parseResponse(result).path("data").path("firmId").asText();
         Firm firm = firmRepository.findById(UUID.fromString(firmId)).orElseThrow();
 
-        // Verify 4 roles cloned, all empty
+        // Verify 4 roles cloned: staff roles usable on day one, CLIENT authorised by role alone.
         Role firmAdmin = roleRepository.findByFirmIdAndRoleCode(firm.getId(), "FIRM_ADMIN").orElseThrow();
         Role advocate = roleRepository.findByFirmIdAndRoleCode(firm.getId(), "ADVOCATE").orElseThrow();
         Role paralegal = roleRepository.findByFirmIdAndRoleCode(firm.getId(), "PARALEGAL").orElseThrow();
         Role client = roleRepository.findByFirmIdAndRoleCode(firm.getId(), "CLIENT").orElseThrow();
 
-        assertEquals(0, permCodes(firmAdmin.getId()).size(), "FIRM_ADMIN starts empty");
-        assertEquals(0, permCodes(advocate.getId()).size(), "ADVOCATE starts empty");
-        assertEquals(0, permCodes(paralegal.getId()).size(), "PARALEGAL starts empty");
-        assertEquals(0, permCodes(client.getId()).size(), "CLIENT starts empty");
+        assertEquals(systemPermCodes("FIRM_ADMIN"), permCodes(firmAdmin.getId()),
+                "FIRM_ADMIN is cloned with the system role's grants");
+        assertEquals(systemPermCodes("ADVOCATE"), permCodes(advocate.getId()),
+                "ADVOCATE is cloned with the system role's grants");
+        assertEquals(systemPermCodes("PARALEGAL"), permCodes(paralegal.getId()),
+                "PARALEGAL is cloned with the system role's grants");
+        assertEquals(0, permCodes(client.getId()).size(), "CLIENT starts empty by design");
+    }
+
+    private java.util.Set<String> systemPermCodes(String roleCode) {
+        return rolePermissionRepository.findPermissionsByRoleId(getSystemRole(roleCode).getId())
+                .stream().map(Permission::getCode).collect(java.util.stream.Collectors.toSet());
     }
 
     @Test
@@ -553,7 +561,8 @@ class SimplifiedRbacE2ETest extends BaseIntegrationTest {
         JsonNode current = data.path("currentPermissions");
         JsonNode available = data.path("availablePermissions");
 
-        assertEquals(0, current.size(), "ADVOCATE starts with 0 permissions");
+        assertEquals(systemPermCodes("ADVOCATE").size(), current.size(),
+                "ADVOCATE is cloned with the system role's grants");
         assertEquals(5, available.size(), "ADVOCATE ceiling = FIRM_ADMIN's 5 permissions");
 
         // Verify the available permissions match the ceiling

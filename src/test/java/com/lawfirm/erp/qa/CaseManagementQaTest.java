@@ -293,7 +293,11 @@ class CaseManagementQaTest extends QaBaseTest {
         FirmSetup s = firmWithCaseAccess("QACASE6", "qa_case6_admin");
         Firm firm = s.firm();
 
-        // ADVOCATE role left ungranted → no permissions at all
+        // Staff roles are cloned with their system grants now, so narrow ADVOCATE down to an unrelated
+        // permission: this employee genuinely has no case access.
+        assertAllowed(assignRolePermissions(s.adminToken(), firmRole(firm, "ADVOCATE"),
+                permIds("AUDIT:VIEW")), "narrow ADVOCATE to an unrelated permission");
+
         User employee = firmUser(firm, "ADVOCATE", "qa_case6_emp");
         String token = token(employee);
 

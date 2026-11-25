@@ -5,7 +5,6 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.UUID;
 
 @Data
@@ -21,12 +20,12 @@ public class PlanResponse {
     private String currency;
     private Boolean vatIncluded;
     private Integer maxUsers;
+    private Integer maxCases;
     private Long maxStorageBytes;
     private String badge;
     private Integer sortOrder;
     private Boolean isPublic;
     private Boolean isActive;
-    private List<PlanModuleResponse> modules;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

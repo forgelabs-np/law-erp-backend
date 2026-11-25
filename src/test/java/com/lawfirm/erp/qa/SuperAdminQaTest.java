@@ -100,13 +100,15 @@ class SuperAdminQaTest extends QaBaseTest {
         assertTrue(Boolean.TRUE.equals(admin.getMustChangePassword()),
                 "Firm admin must be forced to change the seeded password on first login");
 
-        // 4 roles cloned, ZERO permissions each (SA must grant the ceiling first)
+        // 4 roles cloned; staff roles carry their system grants so the firm can work immediately.
         for (String roleCode : List.of("FIRM_ADMIN", "ADVOCATE", "PARALEGAL", "CLIENT")) {
             Role role = firmRole(firm, roleCode);
             assertNotNull(role, roleCode + " should be cloned to the firm");
         }
-        assertTrue(permCodes(firmRole(firm, "FIRM_ADMIN").getId()).isEmpty(),
-                "GAP/RULE: a freshly created firm's FIRM_ADMIN role has no permissions yet");
+        assertEquals(systemPermCodes("FIRM_ADMIN"), permCodes(firmRole(firm, "FIRM_ADMIN").getId()),
+                "a freshly created firm's FIRM_ADMIN role must be a working copy of the system role");
+        assertTrue(permCodes(firmRole(firm, "CLIENT").getId()).isEmpty(),
+                "CLIENT is authorised by role + own-record scope, not staff permissions");
         assertFalse(roleRepository.findByFirmIdAndRoleCode(firm.getId(), "SUPER_ADMIN").isPresent(),
                 "SUPER_ADMIN must not be cloned into a firm");
     }
@@ -212,7 +214,8 @@ class SuperAdminQaTest extends QaBaseTest {
 
         Firm firm = firmByCode("QAGFULL");
         Role adminRole = firmRole(firm, "FIRM_ADMIN");
-        assertTrue(permCodes(adminRole.getId()).isEmpty(), "precondition: role starts empty");
+        assertEquals(systemPermCodes("FIRM_ADMIN"), permCodes(adminRole.getId()),
+                "precondition: the clone starts as a copy of the system role");
 
         String adminToken = grantEverythingAndToken(sa, firm, "qa_gadmin");
 

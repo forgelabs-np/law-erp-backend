@@ -301,6 +301,10 @@ class ProjectManagementQaTest extends QaBaseTest {
         Firm firm = s.firm();
         String code = createProject(s.adminToken(), "Guarded Project", null).path("projectCode").asText();
 
+        // The clone starts with the system ADVOCATE grants, so narrow the role down first.
+        assertAllowed(assignRolePermissions(s.adminToken(), firmRole(firm, "ADVOCATE"),
+                permIds("AUDIT:VIEW")), "narrow ADVOCATE to an unrelated permission");
+
         User employee = firmUser(firm, "ADVOCATE", "qa_prj7_emp");
         String empToken = token(employee);
 
