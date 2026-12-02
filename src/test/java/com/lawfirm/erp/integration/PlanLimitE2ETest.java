@@ -135,6 +135,8 @@ class PlanLimitE2ETest extends BaseIntegrationTest {
         Firm firm = firmRepository.findByLawFirmCode("LIMITYEARLY").orElseThrow();
         assertEquals(FirmStatus.ACTIVE, firm.getStatus());
         assertFalse(Boolean.TRUE.equals(firm.getIsTrial()));
+        // Builder must not drop the field initialiser: firms.logo_allowed is NOT NULL in the real schema.
+        assertEquals(Boolean.FALSE, firm.getLogoAllowed(), "logo uploads must default off, never null");
 
         FirmSubscription subscription = subscriptionOf(firm);
         assertEquals(SubscriptionStatus.ACTIVE, subscription.getStatus());

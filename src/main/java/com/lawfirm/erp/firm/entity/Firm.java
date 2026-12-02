@@ -37,7 +37,15 @@ public class Firm extends ActiveAuditableEntity {
     private String jurisdiction;
     private String logoUrl;
 
-    /** Logo uploads stay off until the firm opts in via PATCH /firm/brand/logo/allowed. */
+    /**
+     * Logo uploads stay off until the firm opts in via PATCH /firm/brand/logo/allowed.
+     *
+     * <p>{@code @Builder.Default} is required: Lombok's builder goes through the all-args
+     * constructor, so without it the field initialiser is dropped and the builder emits
+     * {@code logoAllowed = null} — which the database column rejects (NOT NULL). Firm creation would
+     * then fail on commit with a masked 400.
+     */
+    @Builder.Default
     @Column(name = "logo_allowed")
     private Boolean logoAllowed = false;
 

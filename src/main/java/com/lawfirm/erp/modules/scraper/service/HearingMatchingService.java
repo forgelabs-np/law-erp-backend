@@ -158,7 +158,8 @@ public class HearingMatchingService {
                 dispatcher.dispatch(
                         String.valueOf(m.getClientCaseId()),
                         "Hearing scheduled: " + m.getHearingDateBs(),
-                        "Court " + m.getCourtId() + " · case " + m.getHearingDateBs()
+                        "Court " + m.getCourtId() + " · case " + m.getCaseNoInternal()
+                                + (m.getCaseNoBs() != null ? " (" + m.getCaseNoBs() + ")" : "")
                                 + " · judge " + m.getJudgeName()
                                 + (m.getOrderType() != null ? " · " + m.getOrderType() : ""));
                 m.setNotified(true);

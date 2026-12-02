@@ -18,12 +18,22 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
 @RequiredArgsConstructor
 @Slf4j
 public class GlobalExceptionHandler {
+
+    /**
+     * PostgreSQL/ANSI NOT NULL violations name the column: {@code null value in column "logo_allowed"
+     * of relation "firms" violates not-null constraint}. Capturing it lets the client see which field
+     * is missing instead of the generic "a record already exists".
+     */
+    private static final Pattern NOT_NULL_COLUMN =
+            Pattern.compile("null value in column \"([a-z0-9_]+)\"", Pattern.CASE_INSENSITIVE);
 
     private final ResponseHandler responseHandler;
 
@@ -117,6 +127,14 @@ public class GlobalExceptionHandler {
         Throwable root = ex.getMostSpecificCause();
         String msg = root != null ? root.getMessage() : ex.getMessage();
         if (msg != null) {
+            // NOT NULL first: a missing username or email is not a duplicate, and must not be reported as one.
+            Matcher nullColumn = NOT_NULL_COLUMN.matcher(msg);
+            if (nullColumn.find()) {
+                return responseHandler.error(
+                        "Missing required value for field: " + toCamelCase(nullColumn.group(1)),
+                        ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
+            }
+
             String lower = msg.toLowerCase();
             if (lower.contains("username")) return responseHandler.error(
                     "Username already exists", ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
@@ -126,10 +144,28 @@ public class GlobalExceptionHandler {
                     "Mobile number already exists", ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
             if (lower.contains("law_firm_code") || lower.contains("lawfirmcode")) return responseHandler.error(
                     "Firm code already exists", ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
+            if (lower.contains("plan_code") || lower.contains("plancode")) return responseHandler.error(
+                    "Plan code already exists", ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
+            if (lower.contains("role_code") || lower.contains("rolecode")) return responseHandler.error(
+                    "Role code already exists in this firm", ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
         }
 
         return responseHandler.error("A record with this data already exists",
                 ApiStatus.BAD_REQUEST, HttpStatus.CONFLICT);
+    }
+
+    private static String toCamelCase(String column) {
+        StringBuilder sb = new StringBuilder(column.length());
+        boolean upperNext = false;
+        for (char c : column.toCharArray()) {
+            if (c == '_') {
+                upperNext = true;
+            } else {
+                sb.append(upperNext ? Character.toUpperCase(c) : c);
+                upperNext = false;
+            }
+        }
+        return sb.toString();
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)

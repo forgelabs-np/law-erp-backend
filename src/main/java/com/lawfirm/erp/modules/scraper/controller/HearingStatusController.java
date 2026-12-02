@@ -63,7 +63,7 @@ public class HearingStatusController {
             description = "Returns every matched hearing (scraped row joined to this case) ordered by date.")
     public ResponseEntity<ApiResponse<List<HearingMatchDto>>> matches(
             @PathVariable String caseNo) {
-        var cc = scraperService.findClientCaseByCaseNo(caseNo, currentUserResolver.getCurrentFirmId())
+        var cc = scraperService.findClientCaseByCaseNo(caseNo, currentFirmScope())
                 .orElseThrow(() -> new ResourceNotFoundException("No client case found for caseNo: " + caseNo));
         List<HearingMatch> matches = matchingService.findByClientCaseId(cc.getId());
         List<HearingMatchDto> dtos = matches.stream()
@@ -86,13 +86,20 @@ public class HearingStatusController {
 
     // Case-specific reads are only allowed when the case is linked to the caller's firm. A null
     // firm (super admin / system context) stays unscoped, as everywhere else in the app.
+    // Scraper write paths store super-admin cases with no firm (FirmContextHolder is cleared for
+    // SA), so the SA's SYSTEM firm id must not be used as a filter here — that would hide every
+    // case the SA just created.
     private void requireCaseInFirm(String caseNo) {
-        UUID firmId = currentUserResolver.getCurrentFirmId();
+        UUID firmId = currentFirmScope();
         if (firmId == null) {
             return;
         }
         scraperService.findClientCaseByCaseNo(caseNo, firmId)
                 .orElseThrow(() -> new ResourceNotFoundException("No client case found for caseNo: " + caseNo));
+    }
+
+    private UUID currentFirmScope() {
+        return currentUserResolver.isSuperAdmin() ? null : currentUserResolver.getCurrentFirmId();
     }
 
     private HearingMatchDto toDto(HearingMatch m) {

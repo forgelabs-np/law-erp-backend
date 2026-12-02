@@ -1,6 +1,22 @@
 # Project State
 
 ## Current Focus
+**2026-12-02 — firm creation was broken on real Postgres by a Lombok `@Builder` default; fixed, tested
+live, and the owed dev migrations are applied.**
+`POST /super-admin/firms` was answering the generic "A record with this data already exists". The cause was
+`23502 null value in column "logo_allowed"`: Lombok's builder bypasses the field initialiser, so
+`Firm.logoAllowed` went in as `NULL` against the `NOT NULL` column added on 2026-10-08. Fixed with
+`@Builder.Default` (also repairs the SYSTEM-firm bootstrap on a fresh DB) plus a `PlanLimitE2ETest`
+assertion; `handleDataIntegrity` now names the missing field for NOT NULL violations and knows
+`plan_code`/`role_code` duplicates (`GlobalExceptionHandlerTest` 5 green).
+`V2026_11_17` and `V2026_11_25` were applied to the dev Supabase DB and verified (`plans.trial_days`
+gone, audit CHECKs gone, `plan_modules` gone, limits columns present, existing rows intact). Verified
+end-to-end on the real DB with a second instance on :7000 and a minted Super Admin token: HTTP 200,
+`logo_allowed=false`, STARTER subscription, 4 roles / 156 role permissions / 22 modules, probe rows
+cleaned up. **The IntelliJ run on :6969 still holds the old classes and must be restarted**; full suite
+not re-run. Detail in `memory/2026-12-02.md`.
+
+## Previous Focus (2026-11-25)
 **2026-11-25 — plans are limits-only (seats / cases / storage); every plan grants every module; 769 tests
 green on `devA`.**
 The product owner's call: a plan must not own modules or permissions, only guard *number of cases*, *number
@@ -30,8 +46,8 @@ the snapshot plus live usage for firm staff, so the FE can render "3 of 5 seats"
 Docs: `docs/guide/Plans/Pricing.md` rewritten, **new `docs/guide/Plans/Limits.md`** for the frontend,
 `docs/v2/subscription-plans-module.md` rewritten, Postman collection rebuilt. Suite: **769 green**.
 Known gaps: no per-firm limit override (convert to change), no self-serve upgrade, no payment, no near-limit
-warnings, count-then-insert can overshoot by one. Dev PostgreSQL still owes `V2026_11_17` and
-`V2026_11_25`. Detail in `memory/2026-11-25.md`.
+warnings, count-then-insert can overshoot by one. (`V2026_11_17` and `V2026_11_25` were applied to the
+dev PostgreSQL on 2026-12-02.) Detail in `memory/2026-11-25.md`.
 
 ## Previous Focus (2026-11-17) — trials & subscriptions
 **2026-11-17 — trials shipped on a new `firm_subscriptions` table; 716 tests green (committed as `ef96a7d` on `devA`).**
@@ -382,6 +398,9 @@ verified. **Remaining (environment):** confirm the logo upload round-trips throu
 document upload did — Docker was down on 2026-10-08. 
 
 ## Deep History Index
+- `memory/2026-12-02.md` — firm creation failing on `firms.logo_allowed NOT NULL`: why Lombok
+  `@Builder` drops the initialiser, why H2 tests were green, the rolled-back insert that proved it, the
+  handler's new NOT NULL field reporting, the applied dev migrations, and the live :7000 verification
 - `memory/2026-11-25.md` — the limits-only redesign: why "plan = seats/cases/storage, every plan grants
   every module" is the smaller design (it deletes the module matrix), why "case" means the matter and not
   the court case (appeals must stay free to record), the snapshot rule, the `isEnabled`-returns-false trap
